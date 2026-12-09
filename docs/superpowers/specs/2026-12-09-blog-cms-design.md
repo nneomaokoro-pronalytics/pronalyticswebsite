@@ -179,7 +179,7 @@ Payload's Local API `payload.forgotPassword({ disableEmail: true })` returns a r
 
 Editors and admins may publish without the review step.
 
-Scheduled publishing and unpublishing run on Payload's jobs queue with `autoRun` set to every minute, inside the app server. App Platform keeps that process running.
+Scheduled publishing and unpublishing run on Payload's jobs queue. `instrumentation.ts` calls `/api/payload-jobs/run` on localhost every minute with a `CRON_SECRET` bearer token. Jobs therefore run inside a route handler, where `revalidateTag` works; `autoRun` would run them outside any request. App Platform keeps that process running.
 
 No email notifications in v1.
 
@@ -234,16 +234,16 @@ Uses the same four files as the other pages: `page.tsx`, `page.css`, `runtime.ts
 
 ### Caching and revalidation
 
-- Public queries are wrapped in cached functions tagged `posts`, `post:<slug>`, `categories` and `tags`.
+- Public queries are wrapped in `unstable_cache` with the tags `posts`, `post:<slug>`, `categories` and `tags`. `'use cache'` is not used, because it needs `cacheComponents`, which changes rendering for the whole app, Payload's admin included.
 - These hooks call `revalidateTag` for the affected tags and `revalidatePath` for `/blog`, `/blog/<slug>`, `/sitemap.xml` and `/blog/rss.xml`:
   - `afterChange` and `afterDelete` on `posts`, for publish, unpublish, a live edit or a scheduled job.
   - `afterChange` and `afterDelete` on `categories` and `tags`.
-- The cache-component and `revalidateTag` API for Next 16.5 is confirmed from `node_modules/next/dist/docs/` during planning.
+- Invalidation uses `revalidateTag(tag, 'max')` (the two-argument form Next 16.5 requires) and `revalidatePath`.
 - No page queries the database at build time.
 
 ## Repo structure changes
 
-- `payload.config.ts` (root): Postgres adapter (`push: false` in production, `migrationDir: migrations`), Lexical editor, S3 storage pointed at R2 when the `R2_*` environment variables are set (local disk otherwise), `jobs.autoRun` every minute, `admin.timezones` with Africa/Lagos as the default, and the collections.
+- `payload.config.ts` (root): Postgres adapter (`push: false` in production, `migrationDir: migrations`), Lexical editor, S3 storage pointed at R2 when the `R2_*` environment variables are set (local disk otherwise), jobs access (`queue` limited to editors and admins; `run` limited to editors, admins or the `CRON_SECRET` bearer), `admin.timezones` with Africa/Lagos as the default, and the collections.
 - `cms/collections/`, `cms/access/`, `cms/hooks/`, `cms/fields/`, `cms/icons.ts`, `cms/queries.ts` (the cached public read functions) and `cms/lexical.tsx` (the JSX converters).
 - `payload-types.ts`: generated and committed.
 - `migrations/`: the initial schema and the category seed.
@@ -252,7 +252,7 @@ Uses the same four files as the other pages: `page.tsx`, `page.css`, `runtime.ts
   - `app/layout.tsx` is removed.
   - Its `<html>` and `<head>` (Inter, preconnects), `metadata` (`metadataBase`, icons, Open Graph site name) and `viewport` move to `components/RootDocument.tsx`.
   - New root layouts at `app/(site)/layout.tsx` (which already exists: it gains the document wrapper around the header and footer) and `app/(landing)/layout.tsx` use it.
-  - `app/not-found.tsx` moves to whatever Next 16.5 offers when there are several root layouts (expected: `global-not-found.tsx`). This is confirmed from the bundled docs during planning.
+  - `app/not-found.tsx` becomes `app/global-not-found.tsx` (`experimental.globalNotFound: true`) for unmatched URLs, plus `app/(site)/not-found.tsx` for `notFound()` thrown inside site pages.
 - `next.config.ts` is wrapped with `withPayload`. The existing redirects are kept.
 - **Dependencies:** `payload`, `@payloadcms/next`, `@payloadcms/db-postgres`, `@payloadcms/richtext-lexical`, `@payloadcms/storage-s3`, `@payloadcms/ui`, `sharp`, `graphql`; dev dependency `vitest`. TypeScript goes up to `^6.0.3`. Versions are pinned to the current Payload 3 release that supports Next 16.5.
 - **Scripts:**
@@ -269,7 +269,7 @@ Uses the same four files as the other pages: `page.tsx`, `page.css`, `runtime.ts
 
   All run under Node through `bun run`.
 - `CLAUDE.md` is updated: the runtime change, the CMS architecture and the new commands.
-- `.env.example`: `DATABASE_URL`, `PAYLOAD_SECRET`, `PREVIEW_SECRET`, `NEXT_PUBLIC_SERVER_URL`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_URL`.
+- `.env.example`: `DATABASE_URL`, `PAYLOAD_SECRET`, `PREVIEW_SECRET`, `CRON_SECRET`, `NEXT_PUBLIC_SERVER_URL`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_URL`.
 
 ## Infrastructure
 
