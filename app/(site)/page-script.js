@@ -78,11 +78,12 @@ export default function run() {
   const cells = [...blocks.children];
   const shape = [9,10,11,12,13,14,17,22,25,30,18,19,20,21,26,27,28,29];
   let bi = 0;
-  if (!reduce) setInterval(() => {
+  // start assembling when the card comes into view, like capacity building, rather than mid-cycle
+  if (!reduce) { const bo = new IntersectionObserver(([e]) => { if (!e.isIntersecting) return; bo.disconnect(); setInterval(() => {
     if (bi < shape.length) { const c = cells[shape[bi]]; c.classList.add('on'); if (bi % 5 === 3) c.classList.add('alt'); bi++; }
     else if (bi < shape.length + 6) bi++;
     else { cells.forEach(c => c.className = ''); bi = 0; }
-  }, 160);
+  }, 160); }, { threshold: .4 }); bo.observe(blocks); }
   else shape.forEach(i => cells[i].classList.add('on'));
 
   /* capacity building: modules complete one by one, then the certificate lights up */

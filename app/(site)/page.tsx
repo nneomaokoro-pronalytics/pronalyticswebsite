@@ -269,14 +269,14 @@ export default function HomePage() {
                   Tax authorities across Africa now check your invoices before your customer ever sees them. Nigeria,
                   Benin, Niger and Burkina Faso already work this way. More are coming.
                 </p>
-                <p className="rv">
+                <p className="rv" data-d="1">
                   For most finance teams, that lands as one more thing to worry about. It does not have to be.
                 </p>
-                <p className="rv">
+                <p className="rv" data-d="2">
                   Validate every record as it is created, and the audit notice stops being an emergency. The VAT you are
                   owed comes back. When a regulator, lender or partner asks you to prove something, you can, in minutes.
                 </p>
-                <p className="rv">That is the difference we build, and it is the whole reason we exist.</p>
+                <p className="rv" data-d="3">That is the difference we build, and it is the whole reason we exist.</p>
               </div>
             </div>
           </div>
@@ -586,18 +586,18 @@ export default function HomePage() {
                 <span className="gold-t gold-run">West Africa</span> is where we proved it
               </h2>
               <div className="wa-body">
-                <p className="rv">
+                <p className="rv" data-d="1">
                   We proved this in Nigeria, one of Africa's most complex regulatory environments. As an accredited
                   System Integrator for the Nigeria Revenue Service, we connect businesses to the national platform,
                   validate invoices and automate submissions.
                 </p>
-                <p className="rv">
+                <p className="rv" data-d="2">
                   That expertise now extends across West Africa and the wider continent, covering regulatory
                   integration, cross-border tax rules, e-invoicing mandates and continuous compliance intelligence, so
                   you can operate with confidence wherever you trade.
                 </p>
               </div>{' '}
-              <a className="pill pill-white rv" href="/contact">
+              <a className="pill pill-white rv" data-d="3" href="/contact">
                 See how compliance works in your region{' '}
                 <span className="ar">
                   <svg viewBox="0 0 24 24">
@@ -946,7 +946,7 @@ export default function HomePage() {
                 mandate
               </span>
             </li>
-            <li className="rv">
+            <li className="rv" data-d="1">
               <span className="chk">
                 <svg viewBox="0 0 24 24">
                   <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -962,7 +962,7 @@ export default function HomePage() {
               </span>
               <span>NDPC certified under the Nigeria Data Protection Act 2023</span>
             </li>
-            <li className="rv">
+            <li className="rv" data-d="1">
               <span className="chk">
                 <svg viewBox="0 0 24 24">
                   <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -970,7 +970,7 @@ export default function HomePage() {
               </span>
               <span>VAPT tested for vulnerability and penetration resilience</span>
             </li>
-            <li className="rv">
+            <li className="rv" data-d="2">
               <span className="chk">
                 <svg viewBox="0 0 24 24">
                   <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -989,7 +989,7 @@ export default function HomePage() {
                 building
               </span>
             </li>
-            <li className="rv">
+            <li className="rv" data-d="1">
               <span className="chk">
                 <svg viewBox="0 0 24 24">
                   <path d="m5 12.5 4.5 4.5L19 7.5" />

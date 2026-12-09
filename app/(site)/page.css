@@ -36,10 +36,11 @@ h3{font-size:1.375rem;line-height:1.15;letter-spacing:-.04em}
 .pill-line:hover{border-color:var(--ink)}
 .pill-sm{height:44px;padding-left:20px}.pill-sm .ar{width:32px;height:32px}
 
-/* reveal */
-.rv{opacity:0;transform:translateY(28px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
-.rv.in{opacity:1;transform:none}
-.rv[data-d="1"]{transition-delay:.08s}.rv[data-d="2"]{transition-delay:.16s}.rv[data-d="3"]{transition-delay:.24s}.rv[data-d="4"]{transition-delay:.32s}
+/* reveal: an animation, not a transition, so it can't be overridden by (or delay) an element's own hover transitions */
+.rv{opacity:0}
+.rv.in{opacity:1;animation:rv-in .9s var(--ease) var(--rv-d,0s) backwards}
+@keyframes rv-in{from{opacity:0;transform:translateY(28px)}}
+.rv[data-d="1"]{--rv-d:.08s}.rv[data-d="2"]{--rv-d:.16s}.rv[data-d="3"]{--rv-d:.24s}.rv[data-d="4"]{--rv-d:.32s}
 
 /* ============ HERO ============ */
 .hero{position:relative;margin:0;padding-top:clamp(64px,7vw,104px);border-radius:0;text-align:center;overflow:hidden;isolation:isolate;background:#06080D;color:#fff}
