@@ -170,8 +170,8 @@ export default function ContactPage() {
                   <label className="field">
                     <span>Inquiry type</span>
                     <span className="select">
-                      <select name="inquiry_type" required>
-                        <option value="" disabled selected>
+                      <select name="inquiry_type" required defaultValue="">
+                        <option value="" disabled>
                           Select one
                         </option>
                         <option>Compliance readiness</option>
