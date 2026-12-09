@@ -20,6 +20,7 @@ import { hasRole, isLoggedIn } from '../access/roles'
 import { Callout } from '../blocks/Callout'
 import { slugField } from '../fields/slug'
 import {
+  cancelScheduleOnWriterEdit,
   computeReadingTime,
   guardPublish,
   reviewStatusTransition,
@@ -94,7 +95,14 @@ export const Posts: CollectionConfig = {
   hooks: {
     beforeOperation: [writersSaveDrafts],
     // guardPublish runs first, so nothing else is computed for a save that is about to be refused.
-    beforeChange: [guardPublish, setAuthors, computeReadingTime, stampPublishedAt, trackSlugChange],
+    beforeChange: [
+      guardPublish,
+      cancelScheduleOnWriterEdit,
+      setAuthors,
+      computeReadingTime,
+      stampPublishedAt,
+      trackSlugChange,
+    ],
   },
   fields: [
     { name: 'title', type: 'text', required: true },

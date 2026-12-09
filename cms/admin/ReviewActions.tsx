@@ -44,12 +44,13 @@ export function ReviewActions() {
     setModified(true)
   }
 
+  // The new status goes only in the submitted data (the override), never into the form state first: if validation
+  // or the save fails, the form is left as it was, and autosave has no `in_review` to store unvalidated.
   async function submitForReview() {
     setBusy(true)
     try {
-      setStatus('in_review')
-      // Same request as Payload's Save draft button; the overrides make sure the new status is in the submitted data.
-      await submit({
+      // Same request as Payload's Save draft button.
+      const result = await submit({
         action: formatAdminURL({
           apiRoute: api,
           path: `/${collectionSlug}${id ? `/${id}` : ''}?depth=0&fallback-locale=null&draft=true`,
@@ -57,7 +58,17 @@ export function ReviewActions() {
         method: id ? 'PATCH' : 'POST',
         overrides: { _status: 'draft', reviewStatus: 'in_review' },
       })
+      if (!result?.res?.ok) return
       setUnpublishedVersionCount((count) => count + 1)
+      // Show what the server stored (its hook has the last word), without marking the form modified.
+      const saved = id
+        ? await fetch(formatAdminURL({ apiRoute: api, path: `/${collectionSlug}/${id}?draft=true&depth=0` }), {
+            credentials: 'include',
+          })
+            .then((res) => (res.ok ? (res.json() as Promise<{ reviewStatus?: ReviewStatus }>) : null))
+            .catch(() => null)
+        : null
+      dispatchFields({ type: 'UPDATE', path: 'reviewStatus', value: saved?.reviewStatus ?? 'in_review' })
     } finally {
       setBusy(false)
     }

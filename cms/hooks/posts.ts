@@ -54,6 +54,55 @@ export const guardPublish: CollectionBeforeChangeHook<Post> = ({ data, originalD
   return data
 }
 
+/**
+ * beforeChange. A writer's save cancels any pending scheduled publish of the post and puts it back in review.
+ *
+ * A scheduled publish job runs `update({ data: { _status: 'published' } })` as the editor who scheduled it, which
+ * publishes the post's latest draft, whatever it holds by then. Without this, a writer could edit a post after an
+ * editor scheduled it and have the unreviewed draft go live. Every writer save counts (draft, autosave, bulk update,
+ * draft restore). The cancel runs in this save's transaction, so it is undone if the save fails. Scheduled
+ * unpublishes are kept: they take content down, they never put the writer's draft live.
+ */
+export const cancelScheduleOnWriterEdit: CollectionBeforeChangeHook<Post> = async ({
+  data,
+  originalDoc,
+  operation,
+  req,
+}) => {
+  if (operation !== 'update' || !isWriter(req) || originalDoc?.id === undefined) return data
+  const id = String(originalDoc.id)
+  const ids: (number | string)[] = Number.isFinite(Number(id)) ? [id, Number(id)] : [id]
+  const { docs } = await req.payload.db.find<{ id: number | string; input?: { type?: string } }>({
+    collection: 'payload-jobs',
+    limit: 0,
+    pagination: false,
+    req,
+    where: {
+      and: [
+        { taskSlug: { equals: 'schedulePublish' } },
+        { 'input.doc.relationTo': { equals: 'posts' } },
+        // The job stores the id as a string (#10481); match the number too, as Payload's schedule handler does.
+        { 'input.doc.value': { in: ids } },
+        { completedAt: { exists: false } },
+        { hasError: { not_equals: true } },
+      ],
+    },
+  })
+  const publishes = docs.filter((job) => (job.input?.type ?? 'publish') === 'publish').map((job) => job.id)
+  if (!publishes.length) return data
+  // What payload.jobs.cancel writes, but on this request so it shares the save's transaction (jobs.cancel commits its
+  // own, which would leave the schedule cancelled even if this save then failed).
+  await req.payload.db.updateMany({
+    collection: 'payload-jobs',
+    where: { id: { in: publishes } },
+    data: { completedAt: null, error: { cancelled: true }, hasError: true, processing: false, waitUntil: null },
+    req,
+    returning: false,
+  })
+  data.reviewStatus = 'in_review'
+  return data
+}
+
 /** beforeChange. `createdBy` on create and `updatedBy` on every save, from the signed-in user. */
 export const setAuthors: CollectionBeforeChangeHook<Post> = ({ data, operation, req }) => {
   if (!req.user) return data

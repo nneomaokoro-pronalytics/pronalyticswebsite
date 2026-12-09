@@ -288,6 +288,109 @@ describe('scheduling', () => {
   })
 })
 
+describe('a writer editing a scheduled post (R12)', () => {
+  const job = (id: number | string) =>
+    payload.findByID({ collection: 'payload-jobs', id, overrideAccess: true, disableErrors: true })
+  const runDue = async () => {
+    await new Promise((r) => setTimeout(r, 1500))
+    await payload.jobs.run({ overrideAccess: true })
+  }
+
+  test("cancels the schedule, so the writer's unreviewed draft is not published, and puts the post back in review", async () => {
+    const post = await create(writer)
+    await save(editor, post, { _status: 'published' }, false)
+    const queued = await queueAs(editor, post, new Date(Date.now() + 1000))
+    await save(writer, post, { title: 'Unreviewed title' })
+
+    const cancelled = await job(queued.id)
+    expect(cancelled?.hasError).toBe(true)
+    expect((await latest(post)).reviewStatus).toBe('in_review')
+
+    await runDue()
+    const doc = await live(post)
+    expect(doc.title).toBe('A post')
+    expect((await latest(post)).title).toBe('Unreviewed title')
+    expect((await job(queued.id))?.completedAt ?? null).toBeNull()
+  })
+
+  test('a never-published post stays unpublished', async () => {
+    const post = await create(writer)
+    await queueAs(editor, post, new Date(Date.now() + 1000))
+    await save(writer, post, { title: 'Unreviewed title' })
+    await runDue()
+    expect((await live(post))._status).toBe('draft')
+    expect((await latest(post)).reviewStatus).toBe('in_review')
+  })
+
+  test('a writer save that fails leaves the schedule in place', async () => {
+    const post = await create(writer)
+    const queued = await queueAs(editor, post)
+    // Drafts skip validation, so an unknown category only fails at the database, after the hooks have run.
+    await expect(save(writer, post, { title: 'Broken', category: 999999 })).rejects.toThrow()
+    expect((await job(queued.id))?.hasError).toBeFalsy()
+    expect((await latest(post)).reviewStatus).toBe('draft')
+  })
+
+  test("an editor's own edit after scheduling keeps the schedule", async () => {
+    const post = await create(writer)
+    const queued = await queueAs(editor, post, new Date(Date.now() + 1000))
+    await save(editor, post, { title: 'Edited by the editor' })
+    expect((await job(queued.id))?.hasError).toBeFalsy()
+    await runDue()
+    const doc = await live(post)
+    expect(doc._status).toBe('published')
+    expect(doc.title).toBe('Edited by the editor')
+  })
+
+  test('a writer edit leaves posts without a pending schedule, and scheduled unpublishes, alone', async () => {
+    const post = await create(writer)
+    await save(editor, post, { _status: 'published' }, false)
+    const unpublish = await payload.jobs.queue({
+      task: 'schedulePublish',
+      input: { ...scheduleInput(post, editor), type: 'unpublish' } as never,
+      waitUntil: new Date(Date.now() + 60 * 60 * 1000),
+      overrideAccess: false,
+      req: await asReq(editor),
+    })
+    await save(writer, post, { title: 'Small fix' })
+    expect((await job(unpublish.id))?.hasError).toBeFalsy()
+    expect((await latest(post)).reviewStatus).toBe('draft')
+  })
+})
+
+describe('job input.user is pinned to the editor who creates it (R13b)', () => {
+  const createJob = (user: User, input: Record<string, unknown>) =>
+    payload.create({
+      collection: 'payload-jobs',
+      overrideAccess: false,
+      user,
+      data: { taskSlug: 'schedulePublish', input } as never,
+    })
+  const userOf = (job: { input?: unknown }) => (job.input as { user?: { value?: unknown } })?.user?.value
+
+  test("an editor can't name another user, or leave the user out", async () => {
+    const post = await create(writer)
+    const named = await createJob(editor, scheduleInput(post, admin))
+    expect(userOf(named)).toBe(editor.id)
+    const { user: _omit, ...withoutUser } = scheduleInput(post, admin)
+    expect(userOf(await createJob(editor, withoutUser))).toBe(editor.id)
+
+    const updated = await payload.update({
+      collection: 'payload-jobs',
+      id: named.id,
+      overrideAccess: false,
+      user: editor,
+      data: { input: scheduleInput(post, admin) } as never,
+    })
+    expect(userOf(updated)).toBe(editor.id)
+  })
+
+  test('an admin may name another user', async () => {
+    const post = await create(writer)
+    expect(userOf(await createJob(admin, scheduleInput(post, editor)))).toBe(editor.id)
+  })
+})
+
 describe('the /api/payload-jobs/run endpoint', () => {
   const SECRET = 'test-cron-secret-0123456789'
   let saved: string | undefined
