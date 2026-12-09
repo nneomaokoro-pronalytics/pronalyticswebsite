@@ -20,9 +20,6 @@ envs:
   - key: PAYLOAD_SECRET
     scope: RUN_TIME
     type: SECRET
-  - key: PREVIEW_SECRET
-    scope: RUN_TIME
-    type: SECRET
   - key: CRON_SECRET
     scope: RUN_TIME
     type: SECRET

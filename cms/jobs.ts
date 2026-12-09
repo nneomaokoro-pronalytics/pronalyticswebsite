@@ -43,12 +43,14 @@ export const jobsConfig: JobsConfig = {
     run: ({ req }) => isEditorOrAdmin({ req }) || hasCronBearer(req),
   },
   jobsCollectionOverrides: ({ defaultJobsCollection }) => {
-    // Payload's own beforeChange (it keeps a cancelled job cancelled) runs first. They are combined into one function
-    // because Payload warns at startup about any extra jobs-collection hook: such hooks don't run for the queue's
-    // direct database writes, which is fine here, as those never come from a user.
-    const [keepCancelled] = defaultJobsCollection.hooks?.beforeChange ?? []
+    // Payload's own beforeChange hooks (today one: it keeps a cancelled job cancelled) run first, in order, each on
+    // the data the one before returned. They are combined into one function because Payload warns at startup about
+    // any extra jobs-collection hook: such hooks don't run for the queue's direct database writes, which is fine
+    // here, as those never come from a user.
+    const defaults = defaultJobsCollection.hooks?.beforeChange ?? []
     const beforeChange: CollectionBeforeChangeHook = async (args) => {
-      const data = keepCancelled ? ((await keepCancelled(args)) ?? args.data) : args.data
+      let data = args.data
+      for (const hook of defaults) data = (await hook({ ...args, data })) ?? data
       return pinScheduleUser({ ...args, data })
     }
     return {

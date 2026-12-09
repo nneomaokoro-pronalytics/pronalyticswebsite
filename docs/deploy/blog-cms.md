@@ -12,7 +12,6 @@ Set these once at app level in the App Platform console (Settings, then App-Leve
 |---|---|---|
 | `DATABASE_URL` | Postgres connection string | `postgres://pronalytics_cms:<password>@<droplet-private-ip>:5432/pronalytics_cms` (step 1). URL-encode the password if it has symbols; `openssl rand -hex 24` avoids that. |
 | `PAYLOAD_SECRET` | Signs login tokens | `openssl rand -base64 48`. Changing it logs everyone out. |
-| `PREVIEW_SECRET` | Authorises draft preview links | `openssl rand -base64 48` |
 | `CRON_SECRET` | Bearer token for the scheduled-jobs runner | `openssl rand -base64 48`. Scheduled publishing does not run while it is unset. |
 | `R2_BUCKET` | Bucket name | `pronalytics-media` |
 | `R2_ENDPOINT` | S3 endpoint | `https://<cloudflare-account-id>.r2.cloudflarestorage.com` |
@@ -122,6 +121,7 @@ Admin work is in `/admin`. Roles: `writer`, `editor`, `admin`.
 - **Invite someone:** an admin creates the user (email ending `@pronalytics.ng`, name, role), then clicks **Copy invite link** in the user's sidebar and sends it. The link expires after 48 hours; generating a new one replaces the old one.
 - **Reset a password:** the same button, labelled **Copy reset link** once the person has signed in. Nobody sets another person's password.
 - **Deactivate someone:** an admin unticks `active`. Open sessions end and the user cannot sign in again. Their posts stay. The last active admin cannot be demoted, deactivated or deleted.
+- **Deactivating an editor does not cancel their scheduled publishes.** A publish they scheduled still runs at its time (the post was approved while they were active). To stop one, an admin opens the post, clicks the arrow beside **Publish**, chooses **Schedule Publish** and deletes the entry under *Upcoming events*. The admin has no list of every scheduled job, so check each post the editor scheduled.
 - **Locked out:** five failed logins lock the account for 15 minutes.
 - **Who can publish:** editors and admins only. Writers save drafts and submit for review; an editor publishes, unpublishes or schedules. A writer's edit to a post with a scheduled publish cancels the schedule and puts the post back in review.
 

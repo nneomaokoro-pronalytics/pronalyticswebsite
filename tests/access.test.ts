@@ -93,6 +93,34 @@ describe('writers', () => {
     expect((await live(post))._status).toBe('draft')
   })
 
+  // REST's `POST /api/posts/:id/duplicate?draft=false` is this call. Payload fills the copy's _status from the
+  // published source before guardPublish runs, so the copy would go live; guardPublish refuses it.
+  test('a writer duplicating a published post with draft: false is refused, and no copy goes live', async () => {
+    const post = await create(writer, { title: 'Source' })
+    await publish(post)
+    await expect(
+      payload.duplicate({ collection: 'posts', id: post.id, overrideAccess: false, user: writer, draft: false }),
+    ).rejects.toThrow(/not allowed/)
+    const posts = await payload.find({ collection: 'posts', overrideAccess: true, draft: true, depth: 0 })
+    expect(posts.totalDocs).toBe(1)
+  })
+
+  // The admin's Duplicate (REST's default) passes draft: true.
+  test('a writer duplicating a published post as a draft gets an unpublished copy', async () => {
+    const post = await create(writer, { title: 'Source' })
+    await publish(post)
+    const copy = await payload.duplicate({
+      collection: 'posts',
+      id: post.id,
+      overrideAccess: false,
+      user: writer,
+      draft: true,
+    })
+    expect(copy.id).not.toBe(post.id)
+    expect((await latest(copy))._status).toBe('draft')
+    expect((await live(copy))._status).not.toBe('published')
+  })
+
   test('a writer cannot publish with a bulk update', async () => {
     const post = await create(writer)
     await expect(

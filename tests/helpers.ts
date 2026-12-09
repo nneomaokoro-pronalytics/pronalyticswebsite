@@ -14,8 +14,21 @@ export function getTestPayload(): Promise<Payload> {
   if (!process.env.TEST_DATABASE_URL || process.env.DATABASE_URL !== process.env.TEST_DATABASE_URL) {
     throw new Error('TEST_DATABASE_URL must be set, and DATABASE_URL must point at it (see vitest.setup.ts)')
   }
+  // resetDb wipes every collection, so a mis-set variable must never reach the dev or production database.
+  if (!testDatabaseName(process.env.TEST_DATABASE_URL).endsWith('_test')) {
+    throw new Error('TEST_DATABASE_URL must name a database ending in _test: the tests wipe it on every run')
+  }
   payloadPromise ??= getPayload({ config })
   return payloadPromise
+}
+
+// The database name in a Postgres connection string (its path), or '' when it can't be read.
+export function testDatabaseName(url: string): string {
+  try {
+    return decodeURIComponent(new URL(url).pathname.replace(/^\/+/, ''))
+  } catch {
+    return ''
+  }
 }
 
 // Payload's own record of schema pushes and migrations; tests never create these.
