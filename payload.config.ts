@@ -9,6 +9,7 @@ import { Categories } from './cms/collections/Categories'
 import { Media } from './cms/collections/Media'
 import { Tags } from './cms/collections/Tags'
 import { Users } from './cms/collections/Users'
+import { storagePlugins } from './cms/storage'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 const serverURL = process.env.NEXT_PUBLIC_SERVER_URL
@@ -20,6 +21,7 @@ export default buildConfig({
   },
   collections: [Users, Media, Categories, Tags],
   editor: lexicalEditor(),
+  plugins: [...storagePlugins()],
   secret: process.env.PAYLOAD_SECRET || '',
   serverURL,
   // Cookies are only accepted from, and cross-origin requests only allowed for, the site's own origin.

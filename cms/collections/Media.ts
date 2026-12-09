@@ -1,8 +1,50 @@
-import type { CollectionConfig } from 'payload'
+import type { Access, CollectionConfig } from 'payload'
 
-// A stub: Task 5 adds image sizes, access control and storage.
+import { hasRole, isLoggedIn } from '../access/roles'
+
+const webp = { format: 'webp', options: { quality: 80 } } as const
+
+// Editors and admins manage every upload; anyone else only their own.
+const ownOrEditor: Access = ({ req }) => {
+  if (!req.user) return false
+  if (hasRole(req.user, 'editor', 'admin')) return true
+  return { createdBy: { equals: req.user.id } }
+}
+
 export const Media: CollectionConfig = {
   slug: 'media',
-  fields: [{ name: 'alt', type: 'text', required: true }],
-  upload: true,
+  access: {
+    read: () => true,
+    create: isLoggedIn,
+    update: ownOrEditor,
+    delete: ownOrEditor,
+  },
+  admin: { useAsTitle: 'alt' },
+  fields: [
+    { name: 'alt', type: 'text', required: true },
+    { name: 'caption', type: 'text' },
+    {
+      name: 'createdBy',
+      type: 'relationship',
+      relationTo: 'users',
+      admin: { hidden: true },
+      // Set by the server on create; clients can never write it.
+      access: { create: () => false, update: () => false },
+    },
+  ],
+  hooks: {
+    beforeChange: [
+      ({ data, operation, req }) => {
+        if (operation === 'create' && req.user) data.createdBy = req.user.id
+        return data
+      },
+    ],
+  },
+  upload: {
+    imageSizes: [
+      { name: 'card', width: 800, formatOptions: webp },
+      { name: 'hero', width: 1800, formatOptions: webp },
+      { name: 'og', width: 1200, height: 630, position: 'centre', formatOptions: webp },
+    ],
+  },
 }
