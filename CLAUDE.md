@@ -16,6 +16,7 @@ bun run migrate            # payload migrate: apply pending migrations
 bun run generate:types     # regenerate payload-types.ts after a collection change
 bun run generate:importmap # regenerate app/(payload)/admin/importMap.js after adding an admin component
 bun run cms:create-admin -- <email> "<name>"  # create the first admin and print their invite link
+bun run cms:seed-demo      # demo users and posts for a fresh, migrated local DB; prints an access link per user
 ```
 
 There is no ESLint config or format script. Prettier settings live in `.prettierrc` (no semicolons, single quotes, 120 columns); match them by hand in TS/TSX. The ported `page-script.js` files keep their original static-site formatting (with semicolons); leave them as they are.
