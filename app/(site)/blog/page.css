@@ -26,7 +26,7 @@ h1,h2,h3{color:var(--ink);font-weight:500;letter-spacing:-.06em}
 .h2{font-size:clamp(2rem,1.3rem + 2.4vw,3.25rem);line-height:1.06}
 
 /* header (shared) */
-.site-header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--rule)}
+.site-header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--rule)}
 .header-row{display:flex;align-items:center;justify-content:space-between;height:72px;gap:24px}
 .logo{display:inline-flex;align-items:center;gap:9px;text-decoration:none}
 .logo img{height:36px;width:auto}

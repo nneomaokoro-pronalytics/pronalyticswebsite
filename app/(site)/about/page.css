@@ -53,7 +53,7 @@ h3{font-size:1.375rem;line-height:1.2;letter-spacing:-.04em}
 .fade{opacity:0;transform:translateY(22px);transition:opacity 1s var(--ease),transform 1.1s var(--ease)}
 .loaded .fade{opacity:1;transform:none}
 .facts{position:absolute;left:0;right:0;bottom:clamp(28px,4vw,48px);display:flex;justify-content:center;gap:12px;flex-wrap:wrap;padding-inline:var(--gutter)}
-.facts li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:200px;padding:16px 20px;border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.03));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(169,208,247,.18),0 20px 40px -20px rgba(0,0,0,.6);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);text-align:left}
+.facts li{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:200px;padding:16px 20px;border-radius:18px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.03));box-shadow:inset 0 1px 0 rgba(255,255,255,.14),inset 0 0 0 1px rgba(169,208,247,.18),0 20px 40px -20px rgba(0,0,0,.6);backdrop-filter:blur(10px);text-align:left}
 .facts b{font-size:1.375rem;font-weight:600;letter-spacing:-.04em;color:#fff}
 .facts span{font-size:.8125rem;color:var(--on-ink)}
 
@@ -110,7 +110,7 @@ h3{font-size:1.375rem;line-height:1.2;letter-spacing:-.04em}
 .exp-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(40px,6vw,96px);align-items:stretch}
 .exp-photo{position:relative;margin:0;min-height:100%;border-radius:28px;overflow:hidden}
 .exp-photo img{position:absolute;inset:-6% 0;width:100%;height:112%;object-fit:cover;object-position:50% 45%;will-change:transform}
-.exp-photo figcaption{position:absolute;left:16px;right:16px;bottom:16px;padding:18px 20px;border-radius:18px;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);font-size:.9375rem;font-weight:500;line-height:1.5;color:var(--ink)}
+.exp-photo figcaption{position:absolute;left:16px;right:16px;bottom:16px;padding:18px 20px;border-radius:18px;background:rgba(255,255,255,.88);backdrop-filter:blur(14px);font-size:.9375rem;font-weight:500;line-height:1.5;color:var(--ink)}
 .exp .lede{margin-top:18px}
 .exp-list{display:grid;gap:18px;margin-top:32px}
 .exp-list li{display:flex;gap:16px;align-items:flex-start;font-size:1.0625rem;line-height:1.5;color:var(--ink)}
@@ -159,7 +159,7 @@ h3{font-size:1.375rem;line-height:1.2;letter-spacing:-.04em}
 .dark .eyebrow{color:var(--blue-soft)}
 .dark h2{color:#fff}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:clamp(32px,4vw,48px)}
-.tile{display:flex;flex-direction:column;padding:26px;border-radius:22px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(169,208,247,.14);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .3s,transform .5s var(--ease)}
+.tile{display:flex;flex-direction:column;padding:26px;border-radius:22px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(169,208,247,.14);backdrop-filter:blur(8px);transition:background .3s,transform .5s var(--ease)}
 .tile:hover{background:rgba(255,255,255,.07);transform:translateY(-4px)}
 .tn{font-size:2.5rem;font-weight:500;letter-spacing:-.06em;line-height:1;color:var(--blue-soft)}
 .tile h3{margin-top:24px;font-size:1.125rem;color:#fff}
@@ -217,7 +217,7 @@ h3{font-size:1.375rem;line-height:1.2;letter-spacing:-.04em}
 .bio-modal{width:min(980px,calc(100% - 32px));max-width:none;max-height:min(86vh,720px);padding:0;border:0;border-radius:28px;overflow:hidden;background:#fff;color:var(--text);box-shadow:0 40px 100px -30px rgba(5,31,56,.5);opacity:0;transform:translateY(16px) scale(.98);transition:opacity .35s,transform .5s var(--ease),display .5s allow-discrete,overlay .5s allow-discrete}
 .bio-modal[open]{display:grid;grid-template-columns:.85fr 1.15fr;opacity:1;transform:none}
 @starting-style{.bio-modal[open]{opacity:0;transform:translateY(16px) scale(.98)}}
-.bio-modal::backdrop{background:rgba(5,31,56,.4);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);opacity:0;transition:opacity .35s,display .35s allow-discrete,overlay .35s allow-discrete}
+.bio-modal::backdrop{background:rgba(5,31,56,.4);backdrop-filter:blur(4px);opacity:0;transition:opacity .35s,display .35s allow-discrete,overlay .35s allow-discrete}
 .bio-modal[open]::backdrop{opacity:1}
 @starting-style{.bio-modal[open]::backdrop{opacity:0}}
 .bm-x{position:absolute;right:18px;top:18px;z-index:2;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:var(--stone);color:var(--ink);cursor:pointer}
