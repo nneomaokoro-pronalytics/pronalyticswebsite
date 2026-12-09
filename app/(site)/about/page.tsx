@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { SplitHeading } from '@/components/SplitHeading'
 import Runtime from './runtime'
 import './page.css'
 // Shared styles load after the page's own, as on the static site, so they win ties.
@@ -47,9 +48,7 @@ export default function AboutPage() {
             aria-label="Pronalytics team building compliance infrastructure and financial intelligence solutions across Africa."
           ></canvas>
           <div className="wrap hero-in">
-            <h1 data-split="" data-gold="the easy part">
-              We think compliance should be the easy part
-            </h1>
+            <SplitHeading data-split="" data-gold="the easy part" text="We think compliance should be the easy part" />
             <ul className="facts">
               <li className="fade" style={{ transitionDelay: '.7s' }}>
                 <b>NRS</b>

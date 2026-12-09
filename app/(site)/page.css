@@ -404,6 +404,10 @@ h3{font-size:1.375rem;line-height:1.15;letter-spacing:-.04em}
   .rv,.hero-fade,.panel,.ph,.hero h1 .w>span{opacity:1}.hero h1 .w>span{transform:none}
   .chart .bar{transform:none}.chart .ln{stroke-dashoffset:0}.chart .flag{opacity:1}
 }
+/* without JavaScript nothing adds .loaded or .in: show the text the reveals would have animated in */
+@media (scripting:none){
+  .rv,.hero-fade,.hero h1 .w>span{opacity:1;transform:none;transition:none}
+}
 
 /* ============ MOBILE POLISH ============ */
 @media (max-width:1000px){

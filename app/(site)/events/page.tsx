@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { SplitHeading } from '@/components/SplitHeading'
 import Runtime from './runtime'
 import './page.css'
 // Shared styles load after the page's own, as on the static site, so they win ties.
@@ -45,9 +46,7 @@ export default function EventsPage() {
           </div>
           <div className="wrap hero-in">
             <div>
-              <h1 data-split="" data-gold="across Africa">
-                Events we attend across Africa
-              </h1>
+              <SplitHeading data-split="" data-gold="across Africa" text="Events we attend across Africa" />
               <p className="hero-sub fade" style={{ transitionDelay: '.45s' }}>
                 Compliance is not built from behind a desk. We show up where the people shaping African business are:
                 ecosystem gatherings, industry conferences, regulator forums and partner events. This is where we have
