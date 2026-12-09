@@ -22,6 +22,7 @@ import { slugField } from '../fields/slug'
 import {
   computeReadingTime,
   guardPublish,
+  reviewStatusTransition,
   setAuthors,
   stampPublishedAt,
   trackSlugChange,
@@ -64,10 +65,11 @@ const deletePosts: Access = ({ req }) => {
 }
 
 const editorsOnly: FieldAccess = ({ req }) => hasRole(req.user, 'editor', 'admin')
-// Review notes are between a post's writer and the editors.
-const ownerOrEditor: FieldAccess = ({ req, doc }) => {
+// Review notes are between a post's writer and the editors. Reads pass `doc`; the admin's form state passes only
+// `data` (the document being edited, or values the client sent back, so it reveals nothing the client didn't have).
+const ownerOrEditor: FieldAccess = ({ req, doc, data }) => {
   if (hasRole(req.user, 'editor', 'admin')) return true
-  const owner = doc?.createdBy
+  const owner = (doc ?? data)?.createdBy
   return Boolean(req.user) && (typeof owner === 'object' ? owner?.id : owner) === req.user?.id
 }
 const serverOnly: FieldAccess = () => false
@@ -96,6 +98,37 @@ export const Posts: CollectionConfig = {
   },
   fields: [
     { name: 'title', type: 'text', required: true },
+    // The review workflow sits at the top of the sidebar: the status, the editor's notes, and the buttons that move it.
+    {
+      name: 'reviewStatus',
+      type: 'select',
+      required: true,
+      defaultValue: 'draft',
+      options: [
+        { label: 'Draft', value: 'draft' },
+        { label: 'In review', value: 'in_review' },
+        { label: 'Changes requested', value: 'changes_requested' },
+      ],
+      // Read-only in the form: ReviewActions changes it. The hook enforces the writer's allowed moves on the server.
+      admin: { position: 'sidebar', readOnly: true },
+      hooks: { beforeChange: [reviewStatusTransition] },
+    },
+    {
+      name: 'reviewActions',
+      type: 'ui',
+      admin: { position: 'sidebar', components: { Field: '/cms/admin/ReviewActions#ReviewActions' } },
+    },
+    {
+      name: 'reviewNotes',
+      type: 'textarea',
+      admin: {
+        position: 'sidebar',
+        description: 'Written by an editor when sending a post back.',
+        // Shown once there are notes, and while changes are requested so the editor can write them.
+        condition: (data) => Boolean(data?.reviewNotes) || data?.reviewStatus === 'changes_requested',
+      },
+      access: { read: ownerOrEditor, create: editorsOnly, update: editorsOnly },
+    },
     {
       ...slugField('title'),
       admin: {
@@ -176,24 +209,6 @@ export const Posts: CollectionConfig = {
       type: 'number',
       admin: { position: 'sidebar', readOnly: true, description: 'Minutes, computed from the body.' },
       access: { create: serverOnly, update: serverOnly },
-    },
-    {
-      name: 'reviewStatus',
-      type: 'select',
-      required: true,
-      defaultValue: 'draft',
-      options: [
-        { label: 'Draft', value: 'draft' },
-        { label: 'In review', value: 'in_review' },
-        { label: 'Changes requested', value: 'changes_requested' },
-      ],
-      admin: { position: 'sidebar' },
-    },
-    {
-      name: 'reviewNotes',
-      type: 'textarea',
-      admin: { description: 'Written by an editor when sending a post back.' },
-      access: { read: ownerOrEditor, create: editorsOnly, update: editorsOnly },
     },
     {
       name: 'seo',

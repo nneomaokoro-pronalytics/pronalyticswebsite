@@ -10,6 +10,7 @@ import { Media } from './cms/collections/Media'
 import { Posts } from './cms/collections/Posts'
 import { Tags } from './cms/collections/Tags'
 import { Users } from './cms/collections/Users'
+import { jobsConfig } from './cms/jobs'
 import { storagePlugins } from './cms/storage'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -19,10 +20,17 @@ export default buildConfig({
   admin: {
     user: Users.slug,
     importMap: { baseDir: dirname },
+    components: { beforeDashboard: ['/cms/admin/AwaitingReview#AwaitingReview'] },
+    // Dates in the admin, the schedule-publish picker included, are entered and shown in Lagos time.
+    timezones: {
+      supportedTimezones: [{ label: 'Lagos (WAT)', value: 'Africa/Lagos' }],
+      defaultTimezone: 'Africa/Lagos',
+    },
   },
   // Posts last: tests/helpers.ts resetDb deletes in reverse order, and posts reference the others.
   collections: [Users, Media, Categories, Tags, Posts],
   editor: lexicalEditor(),
+  jobs: jobsConfig,
   plugins: [...storagePlugins()],
   secret: process.env.PAYLOAD_SECRET || '',
   serverURL,

@@ -78,6 +78,26 @@ export const stampPublishedAt: CollectionBeforeChangeHook<Post> = ({ data, origi
   return data
 }
 
+type ReviewStatus = Post['reviewStatus']
+
+// The only moves a writer may make: submitting a post for review, first time or after changes were requested.
+const WRITER_MOVES: ReadonlyArray<[from: ReviewStatus, to: ReviewStatus]> = [
+  ['draft', 'in_review'],
+  ['changes_requested', 'in_review'],
+]
+
+/**
+ * Field beforeChange for `reviewStatus`. Editors, admins and system writes (jobs, scripts: no user) may set any
+ * status. A writer may only submit for review; any other change they send is ignored and the previous value kept.
+ * Runs after the collection's beforeChange hooks, so a publish (stampPublishedAt sets `draft`) is an editor's change.
+ */
+export const reviewStatusTransition: FieldHook<Post, ReviewStatus | undefined> = ({ value, previousValue, req }) => {
+  if (!isWriter(req) || value === undefined) return value
+  const from: ReviewStatus = previousValue ?? 'draft'
+  if (value === from) return value
+  return WRITER_MOVES.some(([f, t]) => f === from && t === value) ? value : from
+}
+
 /**
  * beforeChange. Once a post has ever been published (its main row has `publishedAt`), every update recomputes
  * `previousSlugs` from the main row: the main row's list plus its current slug, without duplicates and without the

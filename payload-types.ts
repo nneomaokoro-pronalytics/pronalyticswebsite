@@ -12,54 +12,7 @@
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "supportedTimezones".
  */
-export type SupportedTimezones =
-  | 'Pacific/Midway'
-  | 'Pacific/Niue'
-  | 'Pacific/Honolulu'
-  | 'Pacific/Rarotonga'
-  | 'America/Anchorage'
-  | 'Pacific/Gambier'
-  | 'America/Los_Angeles'
-  | 'America/Tijuana'
-  | 'America/Denver'
-  | 'America/Phoenix'
-  | 'America/Chicago'
-  | 'America/Guatemala'
-  | 'America/New_York'
-  | 'America/Bogota'
-  | 'America/Caracas'
-  | 'America/Santiago'
-  | 'America/Buenos_Aires'
-  | 'America/Sao_Paulo'
-  | 'Atlantic/South_Georgia'
-  | 'Atlantic/Azores'
-  | 'Atlantic/Cape_Verde'
-  | 'Europe/London'
-  | 'Europe/Berlin'
-  | 'Africa/Lagos'
-  | 'Europe/Athens'
-  | 'Africa/Cairo'
-  | 'Europe/Moscow'
-  | 'Asia/Riyadh'
-  | 'Asia/Dubai'
-  | 'Asia/Baku'
-  | 'Asia/Karachi'
-  | 'Asia/Tashkent'
-  | 'Asia/Calcutta'
-  | 'Asia/Dhaka'
-  | 'Asia/Almaty'
-  | 'Asia/Jakarta'
-  | 'Asia/Bangkok'
-  | 'Asia/Shanghai'
-  | 'Asia/Singapore'
-  | 'Asia/Tokyo'
-  | 'Asia/Seoul'
-  | 'Australia/Brisbane'
-  | 'Australia/Sydney'
-  | 'Pacific/Guam'
-  | 'Pacific/Noumea'
-  | 'Pacific/Auckland'
-  | 'Pacific/Fiji';
+export type SupportedTimezones = 'Africa/Lagos';
 
 export interface Config {
   auth: {
@@ -268,6 +221,11 @@ export interface Tag {
 export interface Post {
   id: number;
   title: string;
+  reviewStatus: 'draft' | 'in_review' | 'changes_requested';
+  /**
+   * Written by an editor when sending a post back.
+   */
+  reviewNotes?: string | null;
   /**
    * Used in the URL. Generated from the title when left empty. Changing it on a live post keeps a redirect.
    */
@@ -310,11 +268,6 @@ export interface Post {
    * Minutes, computed from the body.
    */
   readingTime?: number | null;
-  reviewStatus: 'draft' | 'in_review' | 'changes_requested';
-  /**
-   * Written by an editor when sending a post back.
-   */
-  reviewNotes?: string | null;
   seo?: {
     /**
      * Falls back to the title.
@@ -624,6 +577,8 @@ export interface TagsSelect<T extends boolean = true> {
  */
 export interface PostsSelect<T extends boolean = true> {
   title?: T;
+  reviewStatus?: T;
+  reviewNotes?: T;
   slug?: T;
   previousSlugs?: T;
   excerpt?: T;
@@ -634,8 +589,6 @@ export interface PostsSelect<T extends boolean = true> {
   featured?: T;
   publishedAt?: T;
   readingTime?: T;
-  reviewStatus?: T;
-  reviewNotes?: T;
   seo?:
     | T
     | {
