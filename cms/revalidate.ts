@@ -1,0 +1,78 @@
+import { revalidatePath, revalidateTag } from 'next/cache'
+import type {
+  CollectionAfterChangeHook,
+  CollectionAfterDeleteHook,
+  CollectionBeforeOperationHook,
+  PayloadRequest,
+} from 'payload'
+
+import type { Post } from '@/payload-types'
+
+/**
+ * Runs a revalidation. Skipped when `context.disableRevalidate` is set (seeds and migrations). `revalidateTag` and
+ * `revalidatePath` only work inside a request, so outside one (tests, scripts, jobs) the error is logged at debug.
+ */
+export function safeRevalidate(req: Pick<PayloadRequest, 'context' | 'payload'>, fn: () => void): void {
+  if (req.context?.disableRevalidate) return
+  try {
+    fn()
+  } catch (err) {
+    req.payload.logger.debug({ err }, 'Skipped cache revalidation: not inside a request scope')
+  }
+}
+
+const tag = (name: string) => revalidateTag(name, 'max')
+
+/**
+ * beforeOperation. Notes whether this save is a draft save, which writes only the versions table and so changes
+ * nothing the public site shows. afterChange can't tell a draft save of a live post from an unpublish otherwise:
+ * both leave `_status: 'draft'` on the returned doc and a published `previousDoc`.
+ */
+export const noteDraftSave: CollectionBeforeOperationHook = ({ args, operation, req }) => {
+  if (operation === 'create' || operation === 'update' || operation === 'restoreVersion') {
+    req.context.isDraftSave = Boolean((args as { draft?: boolean }).draft)
+  }
+  return args
+}
+
+function revalidatePost(req: PayloadRequest, ...docs: (Partial<Post> | undefined)[]) {
+  const slugs = new Set<string>()
+  for (const doc of docs) {
+    if (!doc) continue
+    if (doc.slug) slugs.add(doc.slug)
+    for (const old of doc.previousSlugs ?? []) slugs.add(old)
+  }
+  safeRevalidate(req, () => {
+    tag('posts')
+    for (const slug of slugs) tag(`post:${slug}`)
+    revalidatePath('/blog')
+    for (const slug of slugs) revalidatePath(`/blog/${slug}`)
+    revalidatePath('/sitemap.xml')
+    revalidatePath('/blog/rss.xml')
+  })
+}
+
+/**
+ * afterChange and afterDelete. Revalidates when the live post changed: it is published now, or it was before (an
+ * unpublish or a slug change), or a published post was deleted. Draft saves and autosaves only touch the versions
+ * table and are ignored.
+ */
+export const revalidatePostHook: CollectionAfterChangeHook<Post> & CollectionAfterDeleteHook<Post> = ({
+  doc,
+  req,
+  ...rest
+}) => {
+  if (req.context.isDraftSave) return doc
+  const previousDoc = 'previousDoc' in rest ? (rest.previousDoc as Post | undefined) : undefined
+  if (doc._status === 'published' || previousDoc?._status === 'published') revalidatePost(req, doc, previousDoc)
+  return doc
+}
+
+/** Categories and tags show on the blog page's chips, cards and filters. */
+export const revalidateTaxonomyHook: CollectionAfterChangeHook & CollectionAfterDeleteHook = ({ doc, req }) => {
+  safeRevalidate(req, () => {
+    for (const name of ['categories', 'tags', 'posts']) tag(name)
+    revalidatePath('/blog')
+  })
+  return doc
+}

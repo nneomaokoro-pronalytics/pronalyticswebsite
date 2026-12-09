@@ -1,0 +1,290 @@
+import type { Payload } from 'payload'
+import sharp from 'sharp'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import type { Category, Post } from '@/payload-types'
+
+import { getTestPayload, makeCategory, postData, resetDb } from './helpers'
+
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache: (fn: unknown) => fn }))
+
+import {
+  _findPostByPreviousSlug,
+  _getActiveCategories,
+  _getAllPublishedForSitemap,
+  _getLatestForFeed,
+  _getPostBySlug,
+  _getPostList,
+  _getRelatedPosts,
+  _getTagBySlug,
+} from '@/cms/queries'
+
+let payload: Payload
+let category: Category
+let png: Buffer
+
+beforeAll(async () => {
+  png = await sharp({ create: { width: 2000, height: 1400, channels: 3, background: '#335577' } })
+    .png()
+    .toBuffer()
+})
+
+beforeEach(async () => {
+  payload = await getTestPayload()
+  await resetDb(payload)
+  category = await makeCategory(payload)
+})
+
+afterEach(async () => {
+  await resetDb(payload)
+})
+
+// The newest post is n = 1; each is one day older than the one before.
+const publishedAt = (n: number) => new Date(Date.UTC(2026, 10, 30 - n, 9)).toISOString()
+
+async function publish(n: number, overrides: Record<string, unknown> = {}): Promise<Post> {
+  return payload.create({
+    collection: 'posts',
+    overrideAccess: true,
+    data: postData(category, {
+      title: `Post ${n}`,
+      slug: `post-${n}`,
+      _status: 'published',
+      publishedAt: publishedAt(n),
+      ...overrides,
+    }),
+  })
+}
+
+async function seed(count = 14) {
+  const posts: Post[] = []
+  for (let n = 1; n <= count; n++) posts.push(await publish(n))
+  await payload.create({
+    collection: 'posts',
+    overrideAccess: true,
+    data: postData(category, { title: 'Secret draft', slug: 'secret-draft' }),
+  })
+  return posts
+}
+
+describe('getPostList', () => {
+  test('page 1 has a featured post plus 12 docs, page 2 has the last one, and drafts never appear', async () => {
+    await seed()
+    const one = await _getPostList({ page: 1 })
+    expect(one.featured?.slug).toBe('post-1')
+    expect(one.docs).toHaveLength(12)
+    expect(one.docs.map((d) => d.slug)).not.toContain('post-1')
+    expect(one.docs[0].slug).toBe('post-2')
+    expect(one.totalPages).toBe(2)
+    const two = await _getPostList({ page: 2 })
+    expect(two.featured).toBeNull()
+    expect(two.docs.map((d) => d.slug)).toEqual(['post-14'])
+    const all = [...one.docs, ...two.docs].map((d) => d.title)
+    expect(all).not.toContain('Secret draft')
+  })
+
+  test('the newest featured post wins over a newer unfeatured one', async () => {
+    await seed(5)
+    await payload.update({
+      collection: 'posts',
+      id: await findId('post-3'),
+      data: { featured: true },
+      overrideAccess: true,
+    })
+    await payload.update({
+      collection: 'posts',
+      id: await findId('post-4'),
+      data: { featured: true },
+      overrideAccess: true,
+    })
+    const { featured, docs } = await _getPostList({ page: 1 })
+    expect(featured?.slug).toBe('post-3')
+    expect(docs.map((d) => d.slug)).toEqual(['post-1', 'post-2', 'post-4', 'post-5'])
+  })
+
+  test('with no featured post the newest leads', async () => {
+    await seed(3)
+    expect((await _getPostList({ page: 1 })).featured?.slug).toBe('post-1')
+  })
+
+  test('filters by category and by tag, with no featured post', async () => {
+    const other = await makeCategory(payload, 'Other')
+    const tag = await payload.create({ collection: 'tags', data: { name: 'VAT', slug: 'vat' }, overrideAccess: true })
+    await publish(1)
+    await publish(2, { category: other.id, tags: [tag.id] })
+    await publish(3, { tags: [tag.id] })
+    const byCategory = await _getPostList({ page: 1, category: 'other' })
+    expect(byCategory.featured).toBeNull()
+    expect(byCategory.docs.map((d) => d.slug)).toEqual(['post-2'])
+    const byTag = await _getPostList({ page: 1, tag: 'vat' })
+    expect(byTag.docs.map((d) => d.slug)).toEqual(['post-2', 'post-3'])
+    expect(byTag.totalDocs).toBe(2)
+  })
+
+  test('q matches a tag name, a title and a category name', async () => {
+    const tag = await payload.create({
+      collection: 'tags',
+      data: { name: 'Withholding', slug: 'withholding' },
+      overrideAccess: true,
+    })
+    await publish(1)
+    await publish(2, { tags: [tag.id] })
+    await publish(3, { title: 'Filing deadlines' })
+    expect((await _getPostList({ page: 1, q: 'withhold' })).docs.map((d) => d.slug)).toEqual(['post-2'])
+    expect((await _getPostList({ page: 1, q: 'deadlines' })).docs.map((d) => d.slug)).toEqual(['post-3'])
+    expect((await _getPostList({ page: 1, q: 'editorial' })).totalDocs).toBe(3)
+  })
+
+  test("q = '%' or '_' returns nothing, not everything", async () => {
+    await seed(3)
+    expect((await _getPostList({ page: 1, q: '%' })).totalDocs).toBe(0)
+    expect((await _getPostList({ page: 1, q: '_' })).totalDocs).toBe(0)
+    expect((await _getPostList({ page: 1, q: '\\' })).totalDocs).toBe(0)
+  })
+
+  test("'50%_off' matches literally, and quotes are safe", async () => {
+    await publish(1, { title: 'Get 50%_off now' })
+    await publish(2, { title: 'Get 50 percent off' })
+    await publish(3, { title: 'It\'s a "quoted" title' })
+    expect((await _getPostList({ page: 1, q: '50%_off' })).docs.map((d) => d.slug)).toEqual(['post-1'])
+    expect((await _getPostList({ page: 1, q: `'; DROP TABLE posts; --` })).totalDocs).toBe(0)
+    expect((await _getPostList({ page: 1, q: `It's a "quoted"` })).docs.map((d) => d.slug)).toEqual(['post-3'])
+  })
+
+  test('a post whose cover was deleted has cover: null; a live cover uses the card size', async () => {
+    const media = await payload.create({
+      collection: 'media',
+      overrideAccess: true,
+      data: { alt: 'A photo' },
+      file: { data: png, mimetype: 'image/png', name: `q-${Date.now()}.png`, size: png.length },
+    })
+    await publish(1, { coverImage: media.id })
+    await publish(2)
+    const before = await _getPostList({ page: 1 })
+    const cover = before.featured!.cover!
+    expect(cover.url).toBe(media.sizes!.card!.url)
+    expect(cover.alt).toBe('A photo')
+    expect(cover.width).toBe(800)
+    expect(before.docs[0].cover).toBeNull()
+
+    await payload.delete({ collection: 'media', id: media.id, overrideAccess: true })
+    const after = await _getPostList({ page: 1 })
+    expect(after.featured!.cover).toBeNull()
+  })
+})
+
+async function findId(slug: string) {
+  const { docs } = await payload.find({ collection: 'posts', where: { slug: { equals: slug } }, overrideAccess: true })
+  return docs[0].id
+}
+
+describe('getActiveCategories', () => {
+  test('leaves out a category with only draft posts, and is ordered by order', async () => {
+    const draftOnly = await makeCategory(payload, 'Drafts only')
+    await payload.create({
+      collection: 'posts',
+      overrideAccess: true,
+      data: postData(draftOnly, { slug: 'only-draft' }),
+    })
+    const first = await payload.create({
+      collection: 'categories',
+      overrideAccess: true,
+      data: { name: 'First', slug: 'first', icon: 'pen', theme: 'sky', order: 0 },
+    })
+    await publish(1)
+    await publish(2, { category: first.id })
+    const cats = await _getActiveCategories()
+    expect(cats.map((c) => c.slug)).toEqual(['first', 'editorial'])
+  })
+
+  test('a live post with a pending draft that moves it elsewhere still counts for its live category', async () => {
+    const other = await makeCategory(payload, 'Other')
+    const post = await publish(1)
+    await payload.update({
+      collection: 'posts',
+      id: post.id,
+      data: { category: other.id },
+      draft: true,
+      overrideAccess: true,
+    })
+    expect((await _getActiveCategories()).map((c) => c.slug)).toEqual(['editorial'])
+  })
+})
+
+describe('single post and tags', () => {
+  test('getPostBySlug returns published posts only; the draft variant sees drafts', async () => {
+    await seed(1)
+    expect((await _getPostBySlug('post-1'))?.title).toBe('Post 1')
+    expect(await _getPostBySlug('secret-draft')).toBeNull()
+    expect((await _getPostBySlug('secret-draft', { draft: true }))?.title).toBe('Secret draft')
+  })
+
+  test('a pending draft edit of a live post is not public', async () => {
+    const post = await publish(1)
+    await payload.update({
+      collection: 'posts',
+      id: post.id,
+      data: { title: 'Edited draft' },
+      draft: true,
+      overrideAccess: true,
+    })
+    expect((await _getPostBySlug('post-1'))?.title).toBe('Post 1')
+    expect((await _getPostBySlug('post-1', { draft: true }))?.title).toBe('Edited draft')
+  })
+
+  test('findPostByPreviousSlug returns the current slug', async () => {
+    const post = await publish(1, { slug: 'old' })
+    await payload.update({
+      collection: 'posts',
+      id: post.id,
+      data: { slug: 'new', _status: 'published' },
+      overrideAccess: true,
+    })
+    expect(await _findPostByPreviousSlug('old')).toBe('new')
+    expect(await _findPostByPreviousSlug('missing')).toBeNull()
+  })
+
+  test('getTagBySlug', async () => {
+    await payload.create({
+      collection: 'tags',
+      data: { name: 'Transfer Pricing', slug: 'transfer-pricing' },
+      overrideAccess: true,
+    })
+    expect((await _getTagBySlug('transfer-pricing'))?.name).toBe('Transfer Pricing')
+    expect(await _getTagBySlug('nope')).toBeNull()
+  })
+})
+
+describe('getRelatedPosts', () => {
+  test('excludes the post, takes same-category first, then tops up with the latest', async () => {
+    const other = await makeCategory(payload, 'Other')
+    await publish(1, { category: other.id })
+    const current = await publish(2)
+    await publish(3)
+    await publish(4, { category: other.id })
+    await publish(5, { category: other.id })
+    const related = await _getRelatedPosts(current, 3)
+    expect(related.map((p) => p.slug)).toEqual(['post-3', 'post-1', 'post-4'])
+  })
+
+  test('never exceeds n and never includes drafts', async () => {
+    const current = await publish(1)
+    await seed(0)
+    await payload.create({ collection: 'posts', overrideAccess: true, data: postData(category, { slug: 'd1' }) })
+    expect(await _getRelatedPosts(current, 3)).toEqual([])
+  })
+})
+
+describe('sitemap and feed', () => {
+  test('sitemap lists published posts only', async () => {
+    await seed(3)
+    const rows = await _getAllPublishedForSitemap()
+    expect(rows.map((r) => r.slug).sort()).toEqual(['post-1', 'post-2', 'post-3'])
+    expect(typeof rows[0].updatedAt).toBe('string')
+  })
+
+  test('feed is the latest n, newest first', async () => {
+    await seed(5)
+    expect((await _getLatestForFeed(3)).map((p) => p.slug)).toEqual(['post-1', 'post-2', 'post-3'])
+  })
+})

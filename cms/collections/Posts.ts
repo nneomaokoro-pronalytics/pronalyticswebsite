@@ -30,6 +30,7 @@ import {
   uniquePostSlug,
   writersSaveDrafts,
 } from '../hooks/posts'
+import { noteDraftSave, revalidatePostHook } from '../revalidate'
 
 // Every rule that depends on who owns a post returns a query, not a yes or no, so bulk operations with a broad
 // `where` are narrowed to the permitted posts in the database query itself.
@@ -93,7 +94,7 @@ export const Posts: CollectionConfig = {
     maxPerDoc: 50,
   },
   hooks: {
-    beforeOperation: [writersSaveDrafts],
+    beforeOperation: [writersSaveDrafts, noteDraftSave],
     // guardPublish runs first, so nothing else is computed for a save that is about to be refused.
     beforeChange: [
       guardPublish,
@@ -103,6 +104,8 @@ export const Posts: CollectionConfig = {
       stampPublishedAt,
       trackSlugChange,
     ],
+    afterChange: [revalidatePostHook],
+    afterDelete: [revalidatePostHook],
   },
   fields: [
     { name: 'title', type: 'text', required: true },

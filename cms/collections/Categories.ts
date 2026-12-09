@@ -3,6 +3,7 @@ import { APIError, type CollectionConfig } from 'payload'
 import { isEditorOrAdmin } from '../access/roles'
 import { slugField } from '../fields/slug'
 import { ICONS } from '../icons'
+import { revalidateTaxonomyHook } from '../revalidate'
 
 export const Categories: CollectionConfig = {
   slug: 'categories',
@@ -15,6 +16,8 @@ export const Categories: CollectionConfig = {
   },
   defaultSort: 'order',
   hooks: {
+    afterChange: [revalidateTaxonomyHook],
+    afterDelete: [revalidateTaxonomyHook],
     beforeDelete: [
       async ({ req, id }) => {
         // Count both the main rows and the latest versions: admin saves are draft saves, which only write the
