@@ -112,6 +112,27 @@ describe('tags', () => {
     ).rejects.toThrow()
   })
 
+  test('a long name gives a capped slug; a typed slug over 120 characters is refused', async () => {
+    const name = 'Withholding tax on cross border digital services '.repeat(4).trim()
+    const tag = await payload.create({ collection: 'tags', overrideAccess: true, data: { name } as never })
+    expect(tag.slug.length).toBeLessThanOrEqual(120)
+    expect(tag.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    await expect(
+      payload.create({ collection: 'tags', overrideAccess: true, data: { name: 'Other', slug: 'b'.repeat(121) } }),
+    ).rejects.toMatchObject({
+      data: { errors: [expect.objectContaining({ path: 'slug', message: expect.stringMatching(/at most 120/) })] },
+    })
+    await expect(
+      payload.create({
+        collection: 'categories',
+        overrideAccess: true,
+        data: { ...seedRow('Long'), slug: 'c'.repeat(121) },
+      }),
+    ).rejects.toMatchObject({
+      data: { errors: [expect.objectContaining({ path: 'slug', message: expect.stringMatching(/at most 120/) })] },
+    })
+  })
+
   test('anonymous users can read tags', async () => {
     await payload.create({ collection: 'tags', overrideAccess: true, data: { name: 'Deadline' } as never })
     const res = await payload.find({ collection: 'tags', overrideAccess: false })

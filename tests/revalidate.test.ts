@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { Category, Post, User } from '@/payload-types'
 
+import { safeRevalidate } from '@/cms/revalidate'
+
 import { getTestPayload, makeCategory, makeUser, postData, resetDb } from './helpers'
 
 const { revalidateTag, revalidatePath } = vi.hoisted(() => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn() }))
@@ -211,5 +213,38 @@ describe('taxonomy revalidation', () => {
     revalidateTag.mockClear()
     await payload.create({ collection: 'tags', data: { name: 'VAT', slug: 'vat' }, overrideAccess: true })
     expect(tags()).toEqual(['categories', 'posts', 'tags'])
+  })
+})
+
+describe('safeRevalidate', () => {
+  const fakeReq = () => {
+    const logger = { debug: vi.fn(), error: vi.fn() }
+    return { req: { context: {}, payload: { logger } } as unknown as Parameters<typeof safeRevalidate>[0], logger }
+  }
+
+  test('outside a request scope it logs at debug only', () => {
+    const { req, logger } = fakeReq()
+    safeRevalidate(req, () => {
+      throw new Error('Invariant: static generation store missing in revalidateTag posts')
+    })
+    expect(logger.debug).toHaveBeenCalledTimes(1)
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  test('any other failure is logged as an error', () => {
+    const { req, logger } = fakeReq()
+    safeRevalidate(req, () => {
+      throw new Error('ENOSPC: no space left on device')
+    })
+    expect(logger.error).toHaveBeenCalledTimes(1)
+    expect(logger.debug).not.toHaveBeenCalled()
+  })
+
+  test('does nothing when revalidation is disabled', () => {
+    const { req, logger } = fakeReq()
+    const fn = vi.fn()
+    safeRevalidate({ ...req, context: { disableRevalidate: true } }, fn)
+    expect(fn).not.toHaveBeenCalled()
+    expect(logger.error).not.toHaveBeenCalled()
   })
 })

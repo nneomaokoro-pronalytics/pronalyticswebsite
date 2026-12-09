@@ -5,6 +5,7 @@ import config from '@payload-config'
 import type { Category, Media, Post, Tag, User } from '@/payload-types'
 
 import { hasRole } from './access/roles'
+import { isSlug } from './fields/slug'
 import { buildSearchWhere } from './search'
 
 // The public site reads the main `posts` row, which holds the live state: draft saves (every writer save and every
@@ -185,6 +186,41 @@ export async function _getActiveCategories(): Promise<Category[]> {
   return categories.docs
 }
 
+export type TagSummary = Pick<Tag, 'id' | 'name' | 'slug'>
+
+export async function _getTags(): Promise<TagSummary[]> {
+  const payload = await getPayload({ config })
+  const { docs } = await payload.find({
+    collection: 'tags',
+    sort: 'name',
+    pagination: false,
+    depth: 0,
+    select: { name: true, slug: true },
+    overrideAccess: true,
+  })
+  return docs.map((t) => ({ id: t.id, name: t.name, slug: t.slug }))
+}
+
+/** The category with this slug, if at least one published post uses it; otherwise null. */
+export async function _getActiveCategoryBySlug(slug: string): Promise<Category | null> {
+  const payload = await getPayload({ config })
+  const { docs } = await payload.find({
+    collection: 'categories',
+    where: { slug: { equals: slug } },
+    depth: 0,
+    limit: 1,
+    overrideAccess: true,
+  })
+  const category = docs[0]
+  if (!category) return null
+  const { totalDocs } = await payload.count({
+    collection: 'posts',
+    where: { and: [published, { category: { equals: category.id } }] },
+    overrideAccess: true,
+  })
+  return totalDocs > 0 ? category : null
+}
+
 export async function _getTagBySlug(slug: string): Promise<Tag | null> {
   const payload = await getPayload({ config })
   const { docs } = await payload.find({
@@ -229,15 +265,45 @@ export async function _getLatestForFeed(n = 30): Promise<PostSummary[]> {
 // key, so different filters, pages and slugs never share an entry; the tags are what the revalidation hooks clear.
 const cacheOptions = (tags: string[]) => ({ tags, revalidate: false as const })
 
-// Anonymous requests choose these arguments, and every distinct cached call is a permanent entry on disk, so only
-// bounded ones are cached: slugs must look like slugs, `q` is never cached, and pages stop being cached past
-// MAX_CACHED_PAGE. Anything else runs uncached.
-const SLUG = /^[a-z0-9-]{1,120}$/
+// Anonymous requests choose the arguments below, and every distinct cached call is a permanent entry on disk. So the
+// cache holds only what exists: a post is cached by slug only when its slug is in the cached list of published
+// slugs, and a list is cached only for a category or tag that exists. Anything else runs uncached, and a lookup that
+// finds nothing leaves no entry. `q` is never cached, and pages stop being cached past MAX_CACHED_PAGE.
+//
+// A miss against a cached list is checked again uncached, because after a publish (revalidated with 'max') the first
+// request may still see the old list: so a post, category or tag published a moment ago resolves at once.
 const MAX_CACHED_PAGE = 1000
 
-export const getPostList = (p: ListParams) => {
+export const getAllPublishedForSitemap = () =>
+  unstable_cache(() => _getAllPublishedForSitemap(), ['sitemap-posts'], cacheOptions(['posts']))()
+
+const getPublishedSlugs = async () => new Set((await getAllPublishedForSitemap()).map((p) => p.slug))
+
+export const getActiveCategories = () =>
+  unstable_cache(() => _getActiveCategories(), ['active-categories'], cacheOptions(['posts', 'categories']))()
+
+/** Every tag, by name. Creating, renaming or deleting a tag revalidates `tags` (revalidateTaxonomyHook). */
+export const getTags = () => unstable_cache(() => _getTags(), ['all-tags'], cacheOptions(['tags']))()
+
+/** A category the blog can filter by: it exists and has a published post. Null for anything else. */
+export async function getActiveCategoryBySlug(slug: string): Promise<Category | null> {
+  if (!isSlug(slug)) return null
+  const cached = (await getActiveCategories()).find((c) => c.slug === slug)
+  return cached ?? _getActiveCategoryBySlug(slug)
+}
+
+export async function getTagBySlug(slug: string): Promise<TagSummary | null> {
+  if (!isSlug(slug)) return null
+  const cached = (await getTags()).find((t) => t.slug === slug)
+  return cached ?? _getTagBySlug(slug)
+}
+
+export async function getPostList(p: ListParams) {
   const cacheable =
-    !p.q?.trim() && p.page <= MAX_CACHED_PAGE && (!p.category || SLUG.test(p.category)) && (!p.tag || SLUG.test(p.tag))
+    !p.q?.trim() &&
+    p.page <= MAX_CACHED_PAGE &&
+    (!p.category || (await getActiveCategories()).some((c) => c.slug === p.category)) &&
+    (!p.tag || (await getTags()).some((t) => t.slug === p.tag))
   if (!cacheable) return _getPostList(p)
   return unstable_cache(
     () => _getPostList(p),
@@ -246,9 +312,10 @@ export const getPostList = (p: ListParams) => {
   )()
 }
 
-export function getPostBySlug(slug: string, opts: { draft?: boolean } = {}): Promise<Post | null> {
+export async function getPostBySlug(slug: string, opts: { draft?: boolean } = {}): Promise<Post | null> {
   if (opts.draft) return _getPostBySlug(slug, opts)
-  if (!SLUG.test(slug)) return Promise.resolve(null)
+  if (!isSlug(slug)) return null
+  if (!(await getPublishedSlugs()).has(slug)) return _getPostBySlug(slug)
   return unstable_cache(() => _getPostBySlug(slug), ['post-by-slug', slug], cacheOptions(['posts', `post:${slug}`]))()
 }
 
@@ -258,7 +325,7 @@ export function getPostBySlug(slug: string, opts: { draft?: boolean } = {}): Pro
  * previewing someone else's post therefore never sees that post's unpublished changes. Never cached.
  */
 export async function getPreviewPost(slug: string, user: User): Promise<Post | null> {
-  if (!SLUG.test(slug)) return null
+  if (!isSlug(slug)) return null
   const draft = await _getPostBySlug(slug, { draft: true })
   if (draft) {
     const author = typeof draft.createdBy === 'object' ? draft.createdBy?.id : draft.createdBy
@@ -267,10 +334,8 @@ export async function getPreviewPost(slug: string, user: User): Promise<Post | n
   return _getPostBySlug(slug)
 }
 
-export const findPostByPreviousSlug = (slug: string) =>
-  SLUG.test(slug)
-    ? unstable_cache(() => _findPostByPreviousSlug(slug), ['post-by-previous-slug', slug], cacheOptions(['posts']))()
-    : Promise.resolve(null)
+/** Only asked after getPostBySlug missed, so never cached: any slug-shaped URL reaches it. */
+export const findPostByPreviousSlug = async (slug: string) => (isSlug(slug) ? _findPostByPreviousSlug(slug) : null)
 
 export const getRelatedPosts = (post: Post, n = 3) =>
   unstable_cache(
@@ -278,17 +343,6 @@ export const getRelatedPosts = (post: Post, n = 3) =>
     ['related-posts', String(post.id), String(categoryId(post)), String(n)],
     cacheOptions(['posts', `post:${post.slug}`]),
   )()
-
-export const getActiveCategories = () =>
-  unstable_cache(() => _getActiveCategories(), ['active-categories'], cacheOptions(['posts', 'categories']))()
-
-export const getTagBySlug = (slug: string) =>
-  SLUG.test(slug)
-    ? unstable_cache(() => _getTagBySlug(slug), ['tag-by-slug', slug], cacheOptions(['tags']))()
-    : Promise.resolve(null)
-
-export const getAllPublishedForSitemap = () =>
-  unstable_cache(() => _getAllPublishedForSitemap(), ['sitemap-posts'], cacheOptions(['posts']))()
 
 export const getLatestForFeed = (n = 30) =>
   unstable_cache(() => _getLatestForFeed(n), ['feed-posts', String(n)], cacheOptions(['posts']))()

@@ -8,16 +8,26 @@ import type {
 
 import type { Post } from '@/payload-types'
 
+// What Next throws when revalidateTag or revalidatePath runs outside a request (next/dist/server/web/spec-extension/
+// revalidate.js): "Invariant: static generation store missing in revalidateTag ...".
+const OUTSIDE_REQUEST = /static generation store missing/
+
 /**
  * Runs a revalidation. Skipped when `context.disableRevalidate` is set (seeds and migrations). `revalidateTag` and
- * `revalidatePath` only work inside a request, so outside one (tests, scripts, jobs) the error is logged at debug.
+ * `revalidatePath` only work inside a request, so outside one (tests, scripts) that one error is logged at debug.
+ * Any other failure is logged as an error: the caches never expire on their own, so a revalidation that fails
+ * leaves stale content up (an unpublished post, say) until the next deploy.
  */
 export function safeRevalidate(req: Pick<PayloadRequest, 'context' | 'payload'>, fn: () => void): void {
   if (req.context?.disableRevalidate) return
   try {
     fn()
   } catch (err) {
-    req.payload.logger.debug({ err }, 'Skipped cache revalidation: not inside a request scope')
+    if (err instanceof Error && OUTSIDE_REQUEST.test(err.message)) {
+      req.payload.logger.debug({ err }, 'Skipped cache revalidation: not inside a request scope')
+    } else {
+      req.payload.logger.error({ err }, 'Cache revalidation failed: the public site may show stale content')
+    }
   }
 }
 

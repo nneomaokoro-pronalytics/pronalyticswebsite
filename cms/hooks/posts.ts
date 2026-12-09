@@ -11,7 +11,7 @@ import {
 import type { Post } from '@/payload-types'
 
 import { hasRole } from '../access/roles'
-import { slugify } from '../fields/slug'
+import { capSlug, slugify, SLUG_MAX } from '../fields/slug'
 import { readingTime } from '../readingTime'
 
 // Anyone signed in who is not an editor or admin. Jobs and scripts run without a user and are not writers.
@@ -195,8 +195,10 @@ async function slugTaken(req: PayloadRequest, slug: string, excludeID: number | 
 
 /**
  * Field beforeValidate for `slug`, replacing the shared slugField's hook.
- * - Typed: slugified, and rejected if another post uses it or used it before.
- * - Left empty: generated from the title, with `-2`, `-3` and so on appended until it is free.
+ * - Typed: slugified, and rejected if another post uses it or used it before. One over SLUG_MAX characters is
+ *   refused by the field's validator, not shortened.
+ * - Left empty: generated from the title, capped at SLUG_MAX characters at a hyphen, with `-2`, `-3` and so on
+ *   appended (within the cap) until it is free.
  * - Not sent on an update: the current slug is kept, rather than regenerated from a changed title.
  */
 export const uniquePostSlug: FieldHook<Post, string | null | undefined> = async ({
@@ -222,8 +224,10 @@ export const uniquePostSlug: FieldHook<Post, string | null | undefined> = async 
   const title = siblingData?.title ?? originalDoc?.title
   const base = typeof title === 'string' ? slugify(title) : ''
   if (!base) return value
+  // Capped so the suffix fits too: a long title gives at most SLUG_MAX characters, `-2` included.
   for (let n = 1; ; n++) {
-    const candidate = n === 1 ? base : `${base}-${n}`
+    const suffix = n === 1 ? '' : `-${n}`
+    const candidate = capSlug(base, SLUG_MAX - suffix.length) + suffix
     if (!(await slugTaken(req, candidate, excludeID))) return candidate
   }
 }

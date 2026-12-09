@@ -7,7 +7,7 @@ import Newsletter from '@/components/blog/Newsletter'
 import Pager from '@/components/blog/Pager'
 import PostCard from '@/components/blog/PostCard'
 import { formatDate } from '@/cms/format'
-import { getActiveCategories, getPostList, getTagBySlug } from '@/cms/queries'
+import { getActiveCategories, getActiveCategoryBySlug, getPostList, getTagBySlug } from '@/cms/queries'
 import { parsePage } from '@/cms/search'
 import { BLOG_DESCRIPTION } from '@/cms/site'
 import Runtime from './runtime'
@@ -22,9 +22,24 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 const TITLE = 'News & Insights on Compliance, E-Invoicing and Tax'
 const DESCRIPTION = BLOG_DESCRIPTION
 
+// The category and tag filters, checked against what exists. An unknown one is a 404 (`known` is false), so a
+// made-up value never reaches the cache, the canonical URL or the page.
+async function readFilters(sp: Awaited<SearchParams>) {
+  const category = first(sp.category)
+  const tag = first(sp.tag)
+  const [categoryDoc, tagDoc] = await Promise.all([
+    category ? getActiveCategoryBySlug(category) : null,
+    tag ? getTagBySlug(tag) : null,
+  ])
+  const known = (!category || Boolean(categoryDoc)) && (!tag || Boolean(tagDoc))
+  return { category, tag, categoryDoc, tagDoc, known }
+}
+
 export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
   const sp = await searchParams
-  const category = first(sp.category)
+  const { category, categoryDoc, known } = await readFilters(sp)
+  // The page 404s; this is the 404's metadata (matching app/(site)/not-found.tsx).
+  if (!known) return { title: { absolute: 'Page not found | Pronalytics' }, robots: { index: false, follow: true } }
   const page = parsePage(sp.page)
   const noindex = Boolean(first(sp.q) || first(sp.tag))
 
@@ -33,11 +48,7 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
   if (page > 1) qs.set('page', String(page))
   const canonical = qs.size ? `/blog?${qs}` : '/blog'
 
-  let description = DESCRIPTION
-  if (category) {
-    const match = (await getActiveCategories()).find((c) => c.slug === category)
-    if (match?.description) description = match.description
-  }
+  const description = categoryDoc?.description || DESCRIPTION
 
   return {
     title: { absolute: TITLE },
@@ -64,15 +75,14 @@ export async function generateMetadata({ searchParams }: { searchParams: SearchP
 
 export default async function NewsPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams
-  const category = first(sp.category)
-  const tag = first(sp.tag)
+  const { category, tag, tagDoc, known } = await readFilters(sp)
+  if (!known) notFound()
   const q = first(sp.q)
   const page = parsePage(sp.page)
 
-  const [list, categories, tagDoc] = await Promise.all([
+  const [list, categories] = await Promise.all([
     getPostList({ category: category || undefined, tag: tag || undefined, q: q || undefined, page }),
     getActiveCategories(),
-    tag ? getTagBySlug(tag) : Promise.resolve(null),
   ])
   const { docs, featured, totalPages, totalDocs } = list
   if (page > totalPages && totalDocs > 0) notFound()
@@ -80,6 +90,12 @@ export default async function NewsPage({ searchParams }: { searchParams: SearchP
   const filtered = Boolean(category || tag || q.trim())
   const noPosts = totalDocs === 0 && !filtered
   const noMatch = totalDocs === 0 && filtered
+  // A search can sit on top of a category or tag; the search is what found nothing, so it speaks first.
+  const emptyText = q.trim()
+    ? 'No articles match your search. Try other words, or browse the latest across all topics.'
+    : tag
+      ? 'Nothing published with this tag yet. Browse the latest across all topics, or search for what you need.'
+      : 'Nothing published in this category yet. Browse the latest across all topics, or search for what you need.'
 
   return (
     <>
@@ -233,10 +249,7 @@ export default async function NewsPage({ searchParams }: { searchParams: SearchP
           )}
           {noMatch && (
             <div className="empty" id="empty">
-              <p id="empty-text">
-                Nothing published in this category yet. Browse the latest across all topics, or search for what you
-                need.
-              </p>
+              <p id="empty-text">{emptyText}</p>
               <div className="actions">
                 {' '}
                 <a className="btn" href="/blog">

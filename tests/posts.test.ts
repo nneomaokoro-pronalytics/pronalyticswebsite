@@ -145,6 +145,30 @@ describe('slugs', () => {
     await create({ slug: 'taken' })
     await expect(create({ slug: 'taken' })).rejects.toThrow(/slug/i)
   })
+
+  test('a 150-character title gets a slug of at most 120 characters, cut at a hyphen, and -2 stays within it', async () => {
+    const title = 'Nigeria e-invoicing mandate what large taxpayers must do before the deadline '.repeat(2).trim()
+    expect(title.length).toBeGreaterThanOrEqual(150)
+    const a = await create({ title })
+    const b = await create({ title })
+    expect(a.slug.length).toBeLessThanOrEqual(120)
+    expect(a.slug).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+    expect(
+      title
+        .toLowerCase()
+        .replace(/ /g, '-')
+        .startsWith(a.slug + '-'),
+    ).toBe(true)
+    expect(b.slug.length).toBeLessThanOrEqual(120)
+    expect(b.slug).toMatch(/-2$/)
+  })
+
+  test('a typed slug over 120 characters is refused with a clear message, not shortened', async () => {
+    await expect(create({ slug: 'a'.repeat(121) })).rejects.toMatchObject({
+      data: { errors: [expect.objectContaining({ path: 'slug', message: expect.stringMatching(/at most 120/) })] },
+    })
+    expect((await create({ slug: 'a'.repeat(120) })).slug).toBe('a'.repeat(120))
+  })
 })
 
 describe('validation', () => {

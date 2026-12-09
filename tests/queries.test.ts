@@ -6,7 +6,10 @@ import type { Category, Post } from '@/payload-types'
 
 import { getTestPayload, makeCategory, makeUser, postData, resetDb } from './helpers'
 
-const { unstable_cache } = vi.hoisted(() => ({ unstable_cache: vi.fn((fn: unknown) => fn) }))
+// A pass-through by default: every read hits the database, and each call records the cache key it would use.
+const { unstable_cache } = vi.hoisted(() => ({
+  unstable_cache: vi.fn((fn: unknown, _keys?: string[], _opts?: unknown): unknown => fn),
+}))
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache }))
 
 import {
@@ -19,6 +22,7 @@ import {
   _getRelatedPosts,
   _getTagBySlug,
   findPostByPreviousSlug,
+  getActiveCategoryBySlug,
   getPostBySlug,
   getPostList,
   getPreviewPost,
@@ -366,24 +370,64 @@ describe('public post data', () => {
   })
 })
 
+// The first key of every cached call so far: which kinds of entry the reads made.
+const cacheKinds = () => unstable_cache.mock.calls.map((c) => (c[1] as string[])[0])
+const cacheKeys = () => unstable_cache.mock.calls.flatMap((c) => c[1] as string[])
+
+// A cache that keeps every entry and is never revalidated: the stalest the real one can be.
+function neverRevalidatedCache() {
+  const store = new Map<string, unknown>()
+  return (fn: unknown, keys?: string[]) => async () => {
+    const key = JSON.stringify(keys)
+    if (!store.has(key)) store.set(key, await (fn as () => Promise<unknown>)())
+    return store.get(key)
+  }
+}
+
 describe('cache bounds', () => {
   beforeEach(() => unstable_cache.mockClear())
+  afterEach(() => unstable_cache.mockImplementation((fn: unknown) => fn))
 
-  test('a search is never cached; a plain list and an ordinary slug are', async () => {
+  test('a search is never cached; a plain list, a known category and a published slug are', async () => {
     await seed(2)
     await getPostList({ page: 1, q: 'post' })
     expect(unstable_cache).not.toHaveBeenCalled()
     await getPostList({ page: 1 })
-    expect(unstable_cache).toHaveBeenCalledTimes(1)
+    expect(cacheKinds()).toEqual(['post-list'])
+    await getPostList({ page: 1, category: 'editorial' })
+    expect(cacheKinds().filter((k) => k === 'post-list')).toHaveLength(2)
     await getPostBySlug('post-1')
-    expect(unstable_cache).toHaveBeenCalledTimes(2)
+    expect(cacheKinds()).toContain('post-by-slug')
   })
 
-  test('far pages and odd filters are not cached', async () => {
+  test('far pages, odd filters and unknown filters are not cached', async () => {
+    await seed(1)
     await getPostList({ page: 1001 })
     await getPostList({ page: 1, category: 'Not A Slug!' })
     await getPostList({ page: 1, tag: 'x'.repeat(200) })
-    expect(unstable_cache).not.toHaveBeenCalled()
+    await getPostList({ page: 1, category: 'no-such-category' })
+    await getPostList({ page: 1, tag: 'no-such-tag' })
+    expect(cacheKinds()).not.toContain('post-list')
+  })
+
+  test('an unknown slug, category or tag finds nothing and adds no cache entry of its own', async () => {
+    await seed(1)
+    expect(await getPostBySlug('no-such-post')).toBeNull()
+    expect(await findPostByPreviousSlug('no-such-post')).toBeNull()
+    expect(await getActiveCategoryBySlug('no-such-category')).toBeNull()
+    expect(await getTagBySlug('no-such-tag')).toBeNull()
+    // Only the bounded lists they are checked against: the published slugs, the active categories, the tags.
+    expect(new Set(cacheKinds())).toEqual(new Set(['sitemap-posts', 'active-categories', 'all-tags']))
+    expect(cacheKeys().join(' ')).not.toMatch(/no-such/)
+  })
+
+  test('a category with no published post is not a filter; a tag with none still is', async () => {
+    await seed(1)
+    await makeCategory(payload, 'Empty')
+    await payload.create({ collection: 'tags', data: { name: 'Quiet', slug: 'quiet' }, overrideAccess: true })
+    expect((await getActiveCategoryBySlug('editorial'))?.slug).toBe('editorial')
+    expect(await getActiveCategoryBySlug('empty')).toBeNull()
+    expect((await getTagBySlug('quiet'))?.name).toBe('Quiet')
   })
 
   test('a slug that cannot exist returns null without touching the cache', async () => {
@@ -391,7 +435,43 @@ describe('cache bounds', () => {
       expect(await getPostBySlug(bad)).toBeNull()
       expect(await findPostByPreviousSlug(bad)).toBeNull()
       expect(await getTagBySlug(bad)).toBeNull()
+      expect(await getActiveCategoryBySlug(bad)).toBeNull()
     }
     expect(unstable_cache).not.toHaveBeenCalled()
+  })
+
+  test('a post, tag or category published after a miss resolves on the next read, even from stale lists', async () => {
+    unstable_cache.mockImplementation(neverRevalidatedCache())
+    await seed(1)
+    expect(await getPostBySlug('later')).toBeNull()
+    expect(await getTagBySlug('new-tag')).toBeNull()
+    expect(await getActiveCategoryBySlug('other')).toBeNull()
+
+    const tag = await payload.create({
+      collection: 'tags',
+      data: { name: 'New tag', slug: 'new-tag' },
+      overrideAccess: true,
+    })
+    const other = await makeCategory(payload, 'Other')
+    await publish(2, { slug: 'later', title: 'Later', category: other.id, tags: [tag.id] })
+
+    expect((await getPostBySlug('later'))?.title).toBe('Later')
+    expect((await getTagBySlug('new-tag'))?.name).toBe('New tag')
+    expect((await getActiveCategoryBySlug('other'))?.name).toBe('Other')
+  })
+
+  test('a post with a 150-character title publishes and resolves publicly and in preview', async () => {
+    const editor = await makeUser(payload, 'editor')
+    const title = 'Nigeria e-invoicing mandate what large taxpayers must do before the deadline '.repeat(2).trim()
+    expect(title.length).toBeGreaterThanOrEqual(150)
+    const post = await payload.create({
+      collection: 'posts',
+      overrideAccess: false,
+      user: editor,
+      data: postData(category, { title, _status: 'published' }),
+    })
+    expect(post.slug.length).toBeLessThanOrEqual(120)
+    expect((await getPostBySlug(post.slug))?.id).toBe(post.id)
+    expect((await getPreviewPost(post.slug, editor))?.id).toBe(post.id)
   })
 })

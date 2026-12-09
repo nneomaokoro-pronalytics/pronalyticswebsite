@@ -13,8 +13,6 @@ export async function getCmsUser(): Promise<User | null> {
   return user?.collection === 'users' ? (user as User) : null
 }
 
-export const PREVIEW_SLUG = /^[a-z0-9-]{1,120}$/
-
 /**
  * Which version of an article a request gets. A draft is possible only while draft mode is on AND the request
  * still carries a valid CMS session (`getUser` is asked only then): the draft-mode cookie alone (leaked, forwarded,
