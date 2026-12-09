@@ -51,13 +51,23 @@ function Check() {
 
 /** The medium-taxpayer deadline: a slim strip across the top of the hero, so it is in the first view. */
 function Deadline() {
+  const text = (
+    <>
+      <span className="lp-tdot" aria-hidden="true" />
+      <strong>Medium taxpayers (₦1 billion to ₦5 billion turnover):</strong> NRS enforcement runs from January to March
+      2027. The time to connect is now.
+    </>
+  )
+  // On phones the line runs as a ticker; the second copy only exists to make the loop seamless.
   return (
     <div className="lp-alert">
       <p className="lp-wrap">
         <span className="lp-dot" aria-hidden="true" />
-        <span>
-          <strong>Medium taxpayers (₦1 billion to ₦5 billion turnover):</strong> NRS enforcement runs from January to
-          March 2027. The time to connect is now.
+        <span className="lp-tick">
+          <span className="lp-tick-a">{text}</span>
+          <span className="lp-tick-b" aria-hidden="true">
+            {text}
+          </span>
         </span>
       </p>
     </div>
@@ -408,14 +418,14 @@ export default function NrsLanding() {
             <h2>Stop the penalty risk on your next invoice</h2>
             <p>
               Fill in the short form to check your compliance status, or speak with our team about your plan to go live
-              with NRS e-invoicing.
+              with NRS <span className="lp-nb">e-invoicing</span>.
             </p>
             <div className="lp-ctas">
               <a className="lp-btn lp-btn-white" href="#form">
                 Check my compliance status
                 <Arrow />
               </a>
-              <a className="lp-btn lp-btn-glass" href={CAL}>
+              <a className="lp-btn lp-btn-glass lp-close-alt" href={CAL}>
                 Talk to our team
               </a>
             </div>

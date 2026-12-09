@@ -325,10 +325,10 @@ img {
   text-wrap: balance;
 }
 .lp-sub {
-  max-width: 520px;
-  margin-top: 24px;
+  max-width: 480px;
+  margin-top: 20px;
   color: var(--muted);
-  font-size: 1.1875rem;
+  font-size: 1.0625rem;
   line-height: 1.55;
 }
 .lp-ticks {
@@ -638,6 +638,8 @@ img {
 }
 .lp-phases li {
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 .lp-seg {
   position: relative;
@@ -690,7 +692,7 @@ img {
   color: var(--muted);
 }
 .lp-phase {
-  height: 100%;
+  flex: 1;
   padding: 28px;
   border-radius: 24px;
   background: var(--stone);
@@ -1345,5 +1347,199 @@ img {
   .lp-term {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* deadline on phones: one line that scrolls like a ticker */
+.lp-tick-b,
+.lp-tdot {
+  display: none;
+}
+@media (max-width: 760px) {
+  .lp-alert .lp-wrap {
+    align-items: center;
+    justify-content: flex-start;
+    gap: 0;
+    padding-inline: 0;
+    overflow: hidden;
+  }
+  .lp-alert .lp-dot {
+    display: none;
+  }
+  .lp-tdot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 10px;
+    border-radius: 50%;
+    background: var(--gold);
+    vertical-align: 0.12em;
+  }
+  .lp-tick {
+    display: flex;
+    flex: none;
+    white-space: nowrap;
+    animation: lp-ticker 22s linear infinite;
+  }
+  .lp-tick-a,
+  .lp-tick-b {
+    display: block;
+    padding-right: 48px;
+  }
+  .lp-alert .lp-wrap {
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+}
+@keyframes lp-ticker {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .lp-tick {
+    flex: 1;
+    white-space: normal;
+    animation: none;
+  }
+  .lp-tick-b {
+    display: none;
+  }
+  .lp-alert .lp-wrap {
+    padding-right: 16px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+/* phones: a little more room between the marquee and the headline */
+@media (max-width: 760px) {
+  .lp-alert {
+    margin-bottom: 64px;
+  }
+}
+
+/* phases on phones: one continuous vertical line down the left, the cards beside it */
+@media (max-width: 760px) {
+  .lp-phases ol {
+    gap: 0;
+  }
+  .lp-phases li {
+    padding: 0 0 28px 30px;
+  }
+  .lp-phases li:last-child {
+    padding-bottom: 0;
+  }
+  .lp-seg {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    bottom: -6px;
+    width: 4px;
+    height: auto;
+    border-radius: 2px;
+  }
+  .lp-phases li:last-child .lp-seg {
+    bottom: 0;
+  }
+  .lp-seg i {
+    inset: 0 0 auto 0;
+    width: auto;
+    height: 0;
+    transition: height 1.2s var(--ease) calc(0.2s + var(--i) * 0.5s);
+  }
+  .lp-phases.in li:nth-child(1) .lp-seg i {
+    width: auto;
+    height: 100%;
+  }
+  .lp-phases.in li.is-now .lp-seg i {
+    width: auto;
+    height: 55%;
+  }
+  .lp-phases li.is-now .lp-seg i::after {
+    right: 50%;
+    top: auto;
+    bottom: -7px;
+    margin: 0 -7px 0 0;
+  }
+  .lp-phases li:nth-child(3) .lp-seg {
+    background: repeating-linear-gradient(180deg, var(--rule) 0 10px, transparent 10px 16px);
+  }
+  .lp-when {
+    margin: 0 0 12px;
+  }
+  /* small marker on the line at each phase's date */
+  .lp-phases li::before {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 4px;
+    z-index: 1;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .lp-phases li:nth-child(3)::before {
+    box-shadow: inset 0 0 0 2px var(--rule);
+  }
+}
+
+.lp-nb {
+  white-space: nowrap;
+}
+/* closing card on phones: left-aligned, roomier, one clear button and a quieter link */
+@media (max-width: 760px) {
+  .lp-close-wrap {
+    padding-inline: 12px;
+  }
+  .lp-close {
+    justify-items: start;
+    gap: 16px;
+    padding: 40px 24px 32px;
+    border-radius: 28px;
+    text-align: left;
+  }
+  .lp-close h2 {
+    max-width: none;
+    font-size: 2rem;
+  }
+  .lp-close p {
+    font-size: 1rem;
+  }
+  /* main button back to full width with its arrow; Talk to our team as a pill under it */
+  .lp-close .lp-ctas {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    width: 100%;
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .lp-close .lp-ctas .lp-btn {
+    flex: none;
+  }
+  .lp-close .lp-btn-white {
+    justify-content: center;
+    padding: 0 22px;
+  }
+  .lp-close .lp-btn-white .lp-ar {
+    display: none;
+  }
+  .lp-cfloor {
+    opacity: 0.6;
+  }
+}
+
+/* steps on phones: number, title and text first, the illustration underneath */
+@media (max-width: 760px) {
+  .lp-steps {
+    gap: 40px;
+  }
+  .lp-steps .lp-vis {
+    order: 1;
+    height: 170px;
+    margin: 20px 0 0;
   }
 }
