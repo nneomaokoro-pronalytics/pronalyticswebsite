@@ -44,4 +44,6 @@ export default buildConfig({
   }),
   typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
   sharp,
+  // Uploads over 20 MB are refused (413) before sharp sees them. next.config.ts lets bodies this size through the proxy.
+  upload: { limits: { fileSize: 20_000_000 } },
 })

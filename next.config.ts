@@ -8,8 +8,13 @@ const config: NextConfig = {
   output: 'standalone',
   // The page scripts set up animations once, by hand; StrictMode's double run in dev would set them up twice.
   reactStrictMode: false,
-  // Several root layouts (site, landing, Payload) need one app-wide 404 for unmatched URLs.
-  experimental: { globalNotFound: true },
+  experimental: {
+    // Several root layouts (site, landing, Payload) need one app-wide 404 for unmatched URLs.
+    globalNotFound: true,
+    // proxy.ts runs on /api, and Next buffers a proxied request's body only up to this size, silently cutting off
+    // the rest (default 10 MB). Uploads may be up to 20 MB (payload.config.ts), plus the form's overhead.
+    proxyClientMaxBodySize: '25mb',
+  },
   async redirects() {
     return [
       { source: '/index.html', destination: '/', statusCode: 301 },

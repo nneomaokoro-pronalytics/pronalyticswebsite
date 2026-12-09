@@ -10,7 +10,7 @@ export function storagePlugins(): Plugin[] {
     s3Storage({
       collections: {
         media: {
-          generateFileURL: ({ filename, prefix }) => `${R2_PUBLIC_URL}/${prefix ? prefix + '/' : ''}${filename}`,
+          generateFileURL: ({ filename, prefix }) => r2FileURL(R2_PUBLIC_URL, filename, prefix),
         },
       },
       bucket: R2_BUCKET,
@@ -21,4 +21,13 @@ export function storagePlugins(): Plugin[] {
       },
     }),
   ]
+}
+
+/**
+ * The public URL of an object in R2: the base without trailing slashes, then the prefix and filename with each path
+ * segment encoded, so a filename with a space, `#` or `?` still makes a working URL.
+ */
+export function r2FileURL(base: string, filename: string, prefix?: string): string {
+  const key = [prefix, filename].filter(Boolean).join('/').split('/').filter(Boolean).map(encodeURIComponent).join('/')
+  return `${base.replace(/\/+$/, '')}/${key}`
 }
