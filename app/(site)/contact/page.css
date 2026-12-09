@@ -11,7 +11,7 @@ h3{font-weight:600;color:var(--ink)}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .wrap{max-width:calc(var(--wrap) + var(--gutter)*2);margin-inline:auto;padding-inline:var(--gutter)}
 
-.btn{display:inline-flex;align-items:center;gap:14px;height:52px;padding:0 24px;border:1px solid var(--ink);background:var(--ink);color:#fff;font:500 .9375rem/1 var(--sans);text-decoration:none;cursor:pointer;transition:background .2s,color .2s}
+.btn{display:inline-flex;align-items:center;gap:14px;height:52px;padding:0 24px;border:1px solid var(--ink);border-radius:999px;background:var(--ink);color:#fff;font:500 .9375rem/1 var(--sans);text-decoration:none;cursor:pointer;transition:background .2s,color .2s}
 .btn:hover{background:var(--ink-2)}
 .btn svg{transition:transform .2s}
 .btn:hover svg{transform:translateX(3px)}
@@ -31,7 +31,7 @@ h3{font-weight:600;color:var(--ink)}
 .head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:40px}
 
 /* header */
-.site-header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--rule)}
+.site-header{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--rule)}
 .header-row{display:flex;align-items:center;justify-content:space-between;height:72px;gap:24px}
 .logo{display:inline-flex;align-items:center;gap:9px;text-decoration:none}
 .logo img{height:36px;width:auto}
