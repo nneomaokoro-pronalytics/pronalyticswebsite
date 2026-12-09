@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { SplitHeading } from '@/components/SplitHeading'
 import Runtime from './runtime'
 import './page.css'
 // Shared styles load after the page's own, as on the static site, so they win ties.
@@ -47,9 +48,7 @@ export default function TaxAnchorPage() {
             <span className="hglow"></span>
           </div>
           <div className="wrap hero-in">
-            <h1 data-split="" data-gold="runs itself">
-              TaxAnchor360: compliance that runs itself
-            </h1>
+            <SplitHeading data-split="" data-gold="runs itself" text="TaxAnchor360: compliance that runs itself" />
             <p className="hero-sub fade" style={{ transitionDelay: '.45s' }}>
               From your raw data to the regulator, checked at every step. One platform for e-invoicing, VAT
               reconciliation, ERP integration and audit evidence, so your team stops doing it by hand.

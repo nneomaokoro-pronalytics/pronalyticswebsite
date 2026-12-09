@@ -21,8 +21,6 @@ const PAST = [
 ];
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const h1 = document.querySelector('[data-split]');
-  h1.innerHTML = h1.textContent.trim().split(/\s+/).map((w, i) => `<span class="w"><span style="transition-delay:${.1 + i * .06}s">${w}</span></span>`).join(' ');
   requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('loaded')));
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' });
   document.querySelectorAll('.rv').forEach(el => io.observe(el));

@@ -3,9 +3,7 @@ export default function run() {
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* hero headline: split into masked words */
-  const h1 = document.querySelector('[data-split]');
-  h1.innerHTML = h1.textContent.trim().split(/\s+/).map((w, i) => `<span class="w"><span style="transition-delay:${.12 + i * .06}s">${w}</span></span>`).join(' ');
+  /* hero headline: slide up the masked words SplitHeading rendered on the server */
   requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add('loaded')));
   setTimeout(() => document.documentElement.classList.add('settled'), 2200);
 

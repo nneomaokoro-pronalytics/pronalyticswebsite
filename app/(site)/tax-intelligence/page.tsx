@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { SplitHeading } from '@/components/SplitHeading'
 import Runtime from './runtime'
 import './page.css'
 // Shared styles load after the page's own, as on the static site, so they win ties.
@@ -45,9 +46,7 @@ export default function TaxIntelligencePage() {
             <span className="hglow"></span>
           </div>
           <div className="wrap hero-in">
-            <h1 data-split="" data-gold="finance team">
-              Tax intelligence for your finance team
-            </h1>
+            <SplitHeading data-split="" data-gold="finance team" text="Tax intelligence for your finance team" />
             <p className="hero-sub fade" style={{ transitionDelay: '.45s' }}>
               Know where you stand before anyone asks. Tax Intelligence watches your compliance data as it moves, flags
               what looks wrong while it is still small, and keeps your audit evidence assembled.

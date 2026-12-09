@@ -308,4 +308,8 @@ html.bm-lock{overflow:hidden}
   .rv,.fade,.hero h1 .w>span{opacity:1;transform:none}
   .pv-line{stroke-dashoffset:0}.pv-dot{opacity:1}
 }
+/* without JavaScript nothing adds .loaded or .in: show the text the reveals would have animated in */
+@media (scripting:none){
+  .rv,.fade,.hero h1 .w>span{opacity:1;transform:none;transition:none}
+}
 .why-ctas{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:clamp(36px,4vw,56px)}

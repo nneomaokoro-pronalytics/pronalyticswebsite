@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { SplitHeading } from '@/components/SplitHeading'
 import Runtime from './runtime'
 import './page.css'
 // Shared styles load after the page's own, as on the static site, so they win ties.
@@ -54,9 +55,13 @@ export default function HomePage() {
             <span className="cross" style={{ left: 'calc(50% - 6px + 448px)', top: '448px' }}></span>
           </div>
           <div className="wrap">
-            <h1 data-split="" data-gold="across Africa," data-break="Africa,">
-              Compliance across Africa, handled for you
-            </h1>
+            <SplitHeading
+              data-split=""
+              data-gold="across Africa,"
+              data-break="Africa,"
+              text="Compliance across Africa, handled for you"
+              delay={0.12}
+            />
             <p className="hero-sub hero-fade" style={{ transitionDelay: '.45s' }}>
               E-invoicing, tax reporting, reconciliation and audit-ready records, across African markets. Technology
               plus the people to make it work, so compliance stops slowing you down and starts earning trust.
