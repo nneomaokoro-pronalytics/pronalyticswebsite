@@ -41,6 +41,23 @@ envs:
   - key: R2_PUBLIC_URL
     scope: RUN_TIME
     type: SECRET
+  # Not secret: Cloudflare Access settings, checked on /admin and /api by proxy.ts. Placeholders: replace with the
+  # Zero Trust team domain and the Access application's AUD tag (see the runbook). Missing values make /admin and
+  # /api answer 503; wrong ones make them answer 403.
+  - key: CF_ACCESS_TEAM_DOMAIN
+    scope: RUN_TIME
+    type: GENERAL
+    value: TEAM_NAME.cloudflareaccess.com
+  - key: CF_ACCESS_AUD
+    scope: RUN_TIME
+    type: GENERAL
+    value: ACCESS_APPLICATION_AUD_TAG
+  # Escape hatch, off by default (so the check is on). Uncomment only while Cloudflare Access is not set up yet,
+  # then remove it again.
+  # - key: CF_ACCESS_ENFORCE
+  #   scope: RUN_TIME
+  #   type: GENERAL
+  #   value: "off"
   # Not secret: the site's public origin. Next inlines NEXT_PUBLIC_* values at build time, so it must be
   # available to the build as well as to the running service.
   - key: NEXT_PUBLIC_SERVER_URL
