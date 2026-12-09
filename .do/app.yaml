@@ -12,6 +12,41 @@ region: REGION_SLUG
 vpc:
   id: ${VPC_ID}
 
+# App-level variables: shared by the `web` service and the `migrate` job, so each is set once.
+envs:
+  - key: DATABASE_URL
+    scope: RUN_TIME
+    type: SECRET
+  - key: PAYLOAD_SECRET
+    scope: RUN_TIME
+    type: SECRET
+  - key: PREVIEW_SECRET
+    scope: RUN_TIME
+    type: SECRET
+  - key: CRON_SECRET
+    scope: RUN_TIME
+    type: SECRET
+  - key: R2_BUCKET
+    scope: RUN_TIME
+    type: SECRET
+  - key: R2_ENDPOINT
+    scope: RUN_TIME
+    type: SECRET
+  - key: R2_ACCESS_KEY_ID
+    scope: RUN_TIME
+    type: SECRET
+  - key: R2_SECRET_ACCESS_KEY
+    scope: RUN_TIME
+    type: SECRET
+  - key: R2_PUBLIC_URL
+    scope: RUN_TIME
+    type: SECRET
+  # Not secret: the site's public origin. Next inlines NEXT_PUBLIC_* values at build time, so it must be
+  # available to the build as well as to the running service.
+  - key: NEXT_PUBLIC_SERVER_URL
+    scope: RUN_AND_BUILD_TIME
+    value: https://pronalytics.ng
+
 services:
   - name: web
     dockerfile_path: Dockerfile
@@ -27,39 +62,6 @@ services:
     instance_count: 1 # keep at 1: the scheduled-jobs pinger runs in every instance (see JOBS_RUNNER in the runbook)
     health_check:
       http_path: /
-    envs:
-      - key: DATABASE_URL
-        scope: RUN_TIME
-        type: SECRET
-      - key: PAYLOAD_SECRET
-        scope: RUN_TIME
-        type: SECRET
-      - key: PREVIEW_SECRET
-        scope: RUN_TIME
-        type: SECRET
-      - key: CRON_SECRET
-        scope: RUN_TIME
-        type: SECRET
-      - key: R2_BUCKET
-        scope: RUN_TIME
-        type: SECRET
-      - key: R2_ENDPOINT
-        scope: RUN_TIME
-        type: SECRET
-      - key: R2_ACCESS_KEY_ID
-        scope: RUN_TIME
-        type: SECRET
-      - key: R2_SECRET_ACCESS_KEY
-        scope: RUN_TIME
-        type: SECRET
-      - key: R2_PUBLIC_URL
-        scope: RUN_TIME
-        type: SECRET
-      # Not secret: the site's public origin. Next inlines NEXT_PUBLIC_* values at build time, so it must be
-      # available to the build as well as to the running service.
-      - key: NEXT_PUBLIC_SERVER_URL
-        scope: RUN_AND_BUILD_TIME
-        value: https://pronalytics.ng
 
 jobs:
   # Applies pending database migrations before each new version starts receiving traffic.
@@ -73,13 +75,3 @@ jobs:
     instance_size_slug: apps-s-1vcpu-1gb
     instance_count: 1
     run_command: npx payload migrate
-    envs:
-      - key: DATABASE_URL
-        scope: RUN_TIME
-        type: SECRET
-      - key: PAYLOAD_SECRET
-        scope: RUN_TIME
-        type: SECRET
-      - key: NEXT_PUBLIC_SERVER_URL
-        scope: RUN_TIME
-        value: https://pronalytics.ng

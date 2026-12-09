@@ -6,7 +6,7 @@ Placeholders in angle brackets (`<...>`) are values you pick or look up.
 
 ## Secrets and settings
 
-Set these in the App Platform console (Settings, then the `web` component, then Environment Variables). `.do/app.yaml` declares each one as `SECRET`, so only the names are in git. Generate random values with `openssl rand -base64 48`.
+Set these once at app level in the App Platform console (Settings, then App-Level Environment Variables). `.do/app.yaml` declares them there, so the `web` service and the `migrate` pre-deploy job both get them; do not set them on a single component. Only the names are in git. Generate random values with `openssl rand -base64 48`.
 
 | Variable | What it is | How to get it |
 |---|---|---|
@@ -59,9 +59,9 @@ Then:
 ## 3. App Platform
 
 1. Fill in the placeholders in `.do/app.yaml`: `region` (must match the Droplet), `vpc.id` (`doctl vpcs list`), the GitHub `repo` and the production `branch`.
-2. Create the app: `doctl apps create --spec .do/app.yaml` (or from the console, importing the spec).
-3. Set every secret from the table above. Check `DATABASE_URL` reaches the Droplet's private IP.
-4. Deploy. The `migrate` job (`npx payload migrate`) runs first and must succeed; the `web` service starts after it. The health check is `/`.
+2. Create the app: `doctl apps create --spec .do/app.yaml` (or from the console, importing the spec). Creating it starts a first deploy straight away, and the secrets are still empty, so **that first deploy will fail** at the `migrate` job (no `DATABASE_URL`). Expect this. If the console lets you enter the secrets before the first deploy starts, do that instead.
+3. Set every secret from the table above, at app level. Check `DATABASE_URL` reaches the Droplet's private IP.
+4. Redeploy (Actions, Force Rebuild and Deploy) if step 2's deploy failed. On every deploy the `migrate` job (`npx payload migrate`) runs first and must succeed; the `web` service starts after it. The health check is `/`.
 5. Create the first admin. From the `web` component's Console tab:
 
    ```bash
