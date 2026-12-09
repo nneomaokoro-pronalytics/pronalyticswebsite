@@ -9,6 +9,7 @@ import { Media } from './cms/collections/Media'
 import { Users } from './cms/collections/Users'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
+const serverURL = process.env.NEXT_PUBLIC_SERVER_URL
 
 export default buildConfig({
   admin: {
@@ -18,7 +19,9 @@ export default buildConfig({
   collections: [Users, Media],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
-  serverURL: process.env.NEXT_PUBLIC_SERVER_URL,
+  serverURL,
+  // Cookies are only accepted from, and cross-origin requests only allowed for, the site's own origin.
+  ...(serverURL ? { cors: [serverURL], csrf: [serverURL] } : {}),
   db: postgresAdapter({
     pool: { connectionString: process.env.DATABASE_URL },
     // Dev and tests sync the schema directly; production runs the committed migrations.

@@ -114,18 +114,129 @@ describe('creating users', () => {
   test('rejects short password', async () => {
     const admin = await makeUser(payload, 'admin')
     expect('short-pass1').toHaveLength(11)
+    // Where a submitted password stands (server-side bootstrap creates), it needs 12 characters.
     await expect(
       payload.create({
         collection: 'users',
         data: newUser('short@pronalytics.ng', 'short-pass1'),
+        context: { bootstrap: true },
+      }),
+    ).rejects.toThrow('Password (at least 12 characters)')
+    // So does changing your own password.
+    await expect(
+      payload.update({
+        collection: 'users',
+        id: admin.id,
+        data: { password: 'short-pass1' },
         user: admin,
         overrideAccess: false,
       }),
-    ).rejects.toThrow()
-    // A password change to a short password is refused too.
+    ).rejects.toThrow('Password (at least 12 characters)')
+  })
+})
+
+describe('nobody sets a password for someone else', () => {
+  test("an admin-created user's submitted password does not log in", async () => {
+    const admin = await makeUser(payload, 'admin')
+    await payload.create({
+      collection: 'users',
+      data: newUser('invited@pronalytics.ng', 'typed-by-the-admin'),
+      user: admin,
+      overrideAccess: false,
+    })
     await expect(
-      payload.update({ collection: 'users', id: admin.id, data: { password: 'short-pass1' }, user: admin }),
+      payload.login({ collection: 'users', data: { email: 'invited@pronalytics.ng', password: 'typed-by-the-admin' } }),
     ).rejects.toThrow()
+    // Even a short typed password is accepted, because it is thrown away.
+    await payload.create({
+      collection: 'users',
+      data: newUser('invited2@pronalytics.ng', 'x'),
+      user: admin,
+      overrideAccess: false,
+    })
+  })
+
+  test("an admin cannot change another user's password", async () => {
+    const admin = await makeUser(payload, 'admin')
+    const writer = await makeUser(payload, 'writer')
+    await expect(
+      payload.update({
+        collection: 'users',
+        id: writer.id,
+        data: { password: 'set-by-the-admin-1' },
+        user: admin,
+        overrideAccess: false,
+      }),
+    ).rejects.toThrow("Use a reset link to change another person's password.")
+    // Not through the Local API without a user either.
+    await expect(
+      payload.update({ collection: 'users', id: writer.id, data: { password: 'set-by-the-script-1' } }),
+    ).rejects.toThrow("Use a reset link to change another person's password.")
+    await payload.login({ collection: 'users', data: { email: writer.email, password: TEST_PASSWORD } })
+    // Other changes by the admin still work.
+    const renamed = await payload.update({
+      collection: 'users',
+      id: writer.id,
+      data: { name: 'Renamed' },
+      user: admin,
+      overrideAccess: false,
+    })
+    expect(renamed.name).toBe('Renamed')
+  })
+
+  test('a user can change their own password', async () => {
+    const writer = await makeUser(payload, 'writer')
+    await payload.update({
+      collection: 'users',
+      id: writer.id,
+      data: { password: 'my-own-new-password' },
+      user: writer,
+      overrideAccess: false,
+    })
+    await payload.login({ collection: 'users', data: { email: writer.email, password: 'my-own-new-password' } })
+  })
+})
+
+describe('there is always an active admin', () => {
+  const LAST_ADMIN = 'There must be at least one active admin.'
+
+  test('the sole active admin cannot be demoted, deactivated or deleted', async () => {
+    const admin = await makeUser(payload, 'admin')
+    const asAdmin = { user: admin, overrideAccess: false } as const
+    await expect(
+      payload.update({ collection: 'users', id: admin.id, data: { role: 'editor' }, ...asAdmin }),
+    ).rejects.toThrow(LAST_ADMIN)
+    await expect(
+      payload.update({ collection: 'users', id: admin.id, data: { active: false }, ...asAdmin }),
+    ).rejects.toThrow(LAST_ADMIN)
+    await expect(payload.delete({ collection: 'users', id: admin.id, ...asAdmin })).rejects.toThrow(LAST_ADMIN)
+
+    // An inactive second admin doesn't count.
+    const other = await makeUser(payload, 'admin')
+    await payload.update({ collection: 'users', id: other.id, data: { active: false } })
+    await expect(
+      payload.update({ collection: 'users', id: admin.id, data: { role: 'writer' }, ...asAdmin }),
+    ).rejects.toThrow(LAST_ADMIN)
+
+    const after = await payload.findByID({ collection: 'users', id: admin.id })
+    expect(after).toMatchObject({ role: 'admin', active: true })
+  })
+
+  test('with two active admins, one can be demoted', async () => {
+    const admin = await makeUser(payload, 'admin')
+    const other = await makeUser(payload, 'admin')
+    const demoted = await payload.update({
+      collection: 'users',
+      id: other.id,
+      data: { role: 'editor' },
+      user: admin,
+      overrideAccess: false,
+    })
+    expect(demoted.role).toBe('editor')
+    // Now admin is the last one.
+    await expect(
+      payload.delete({ collection: 'users', id: admin.id, user: admin, overrideAccess: false }),
+    ).rejects.toThrow(LAST_ADMIN)
   })
 })
 

@@ -118,6 +118,8 @@ export interface UserAuthOperations {
   };
 }
 /**
+ * To add someone, enter their details and any password (it is replaced with a random one), save, then send them the invite link from the sidebar.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
  */

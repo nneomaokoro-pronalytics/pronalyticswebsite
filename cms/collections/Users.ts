@@ -1,4 +1,6 @@
+import crypto from 'crypto'
 import {
+  APIError,
   Forbidden,
   UnauthorizedError,
   ValidationError,
@@ -6,10 +8,13 @@ import {
   type CollectionAfterChangeHook,
   type CollectionAfterLoginHook,
   type CollectionAfterOperationHook,
+  type CollectionBeforeChangeHook,
+  type CollectionBeforeDeleteHook,
   type CollectionBeforeLoginHook,
   type CollectionBeforeOperationHook,
   type CollectionBeforeValidateHook,
   type CollectionConfig,
+  type PayloadRequest,
 } from 'payload'
 
 import { hasRole, isAdmin } from '@/cms/access/roles'
@@ -42,8 +47,14 @@ const adminOrSelf: Access = ({ req: { user } }) => {
 
 // Company addresses only, and passwords of at least 12 characters wherever one is set (create, or a
 // password change through update). Password resets are checked in `guardOperations`, because resetPassword
-// hands this hook the stored user rather than the new password.
-const validateEmailAndPassword: CollectionBeforeValidateHook<User> = ({ data }) => {
+// hands this hook the stored user rather than the new password, and resetPassword never sets `data.password`,
+// so the own-password rule below doesn't touch it.
+const validateEmailAndPassword: CollectionBeforeValidateHook<User> = ({ data, operation, originalDoc, req }) => {
+  const password = (data as { password?: unknown } | undefined)?.password
+  // Nobody sets a password for someone else: only the user themselves may change it (others get a reset link).
+  if (operation === 'update' && password && (!req.user || String(req.user.id) !== String(originalDoc?.id))) {
+    throw new APIError("Use a reset link to change another person's password.", 403, null, true)
+  }
   if (typeof data?.email === 'string' && !data.email.trim().toLowerCase().endsWith(EMAIL_DOMAIN)) {
     throw new ValidationError({
       collection: 'users',
@@ -56,7 +67,7 @@ const validateEmailAndPassword: CollectionBeforeValidateHook<User> = ({ data }) 
       ],
     })
   }
-  const error = passwordError((data as { password?: unknown } | undefined)?.password)
+  const error = passwordError(password)
   if (error) throw error
   return data
 }
@@ -68,9 +79,17 @@ const validateEmailAndPassword: CollectionBeforeValidateHook<User> = ({ data }) 
 // - create needs a logged-in user (collection access then requires an admin), or `context.bootstrap`, which
 //   only server-side code can set (createAdmin, the test helpers, the demo seed). This blocks
 //   /api/users/first-register and the create-first-user screen.
+// - a user created by someone (an admin) gets a random password nobody knows, whatever was typed into the
+//   form; they set their own through the invite link. Only server-side bootstrap creates keep theirs.
 const guardOperations: CollectionBeforeOperationHook = ({ args, operation, req }) => {
   if (operation === 'forgotPassword' && req.context?.accessLink !== true) throw new Forbidden(req.t)
-  if (operation === 'create' && !req.user && req.context?.bootstrap !== true) throw new Forbidden(req.t)
+  if (operation === 'create') {
+    if (!req.user && req.context?.bootstrap !== true) throw new Forbidden(req.t)
+    if (req.user) {
+      const { data } = args as { data?: Record<string, unknown> }
+      return { ...args, data: { ...data, password: crypto.randomBytes(32).toString('base64url') } }
+    }
+  }
   if (operation === 'resetPassword') {
     const error = passwordError((args as { data?: { password?: unknown } }).data?.password)
     if (error) throw error
@@ -93,6 +112,39 @@ const clearUsedResetToken: CollectionAfterOperationHook = async ({ operation, re
     })
   }
   return result
+}
+
+const LAST_ADMIN = 'There must be at least one active admin.'
+
+async function otherActiveAdmins(req: PayloadRequest, id: number | string): Promise<number> {
+  const { totalDocs } = await req.payload.count({
+    collection: 'users',
+    where: { and: [{ role: { equals: 'admin' } }, { active: { equals: true } }, { id: { not_equals: id } }] },
+    req,
+  })
+  return totalDocs
+}
+
+const isActiveAdmin = (user: Partial<User> | undefined) => user?.role === 'admin' && user.active !== false
+
+// Keep at least one active admin, or nobody could invite people or issue links again (createAdmin refuses
+// once any admin exists). Applies to changes made by a user, i.e. every HTTP path; server code without a user
+// (test resets, seeds) is trusted, like everywhere else in the Local API.
+const keepAnActiveAdmin: CollectionBeforeChangeHook<User> = async ({ data, operation, originalDoc, req }) => {
+  if (operation !== 'update' || !req.user || !originalDoc || !isActiveAdmin(originalDoc)) return data
+  const after = { role: data.role ?? originalDoc.role, active: data.active ?? originalDoc.active }
+  if (!isActiveAdmin(after) && (await otherActiveAdmins(req, originalDoc.id)) === 0) {
+    throw new APIError(LAST_ADMIN, 400, null, true)
+  }
+  return data
+}
+
+const keepAnActiveAdminOnDelete: CollectionBeforeDeleteHook = async ({ id, req }) => {
+  if (!req.user) return
+  const user = await req.payload.findByID({ collection: 'users', id, depth: 0, disableErrors: true, req })
+  if (user && isActiveAdmin(user) && (await otherActiveAdmins(req, id)) === 0) {
+    throw new APIError(LAST_ADMIN, 400, null, true)
+  }
 }
 
 const rejectInactive: CollectionBeforeLoginHook<User> = ({ req, user }) => {
@@ -131,6 +183,9 @@ export const Users: CollectionConfig = {
   admin: {
     useAsTitle: 'name',
     defaultColumns: ['name', 'email', 'role', 'active'],
+    description:
+      'To add someone, enter their details and any password (it is replaced with a random one), save, then ' +
+      'send them the invite link from the sidebar.',
   },
   auth: {
     maxLoginAttempts: 5,
@@ -151,6 +206,8 @@ export const Users: CollectionConfig = {
   hooks: {
     beforeOperation: [guardOperations],
     beforeValidate: [validateEmailAndPassword],
+    beforeChange: [keepAnActiveAdmin],
+    beforeDelete: [keepAnActiveAdminOnDelete],
     beforeLogin: [rejectInactive],
     afterLogin: [markLoggedIn],
     afterChange: [endSessionsOnDeactivate],
