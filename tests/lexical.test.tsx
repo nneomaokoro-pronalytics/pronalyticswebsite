@@ -101,36 +101,53 @@ describe('ArticleBody', () => {
     expect(html).not.toContain('callout-title')
   })
 
-  it('never renders a javascript: link that runs', () => {
-    const link = {
-      type: 'link',
-      children: [text('click')],
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      version: 3,
-      fields: { linkType: 'custom', newTab: false, url: 'javascript:alert(1)' },
-    }
-    const html = renderToStaticMarkup(<ArticleBody data={root([{ ...paragraph(''), children: [link] }])} />)
-    expect(html).not.toContain('alert(1)')
+  const linkNode = (fields: Record<string, unknown>, type = 'link') => ({
+    type,
+    children: [text('the link')],
+    direction: 'ltr',
+    format: '',
+    indent: 0,
+    version: 3,
+    fields: { newTab: false, ...fields },
+  })
+  const renderLinks = (...links: unknown[]) =>
+    renderToStaticMarkup(<ArticleBody data={root([{ ...paragraph(''), children: links }])} />)
+
+  it('neutralises javascript:, data: and vbscript: URLs in links and autolinks', () => {
+    const html = renderLinks(
+      linkNode({ linkType: 'custom', url: 'javascript:alert(1)' }),
+      linkNode({ linkType: 'custom', url: 'data:text/html,<script>alert(2)</script>' }),
+      linkNode({ linkType: 'custom', url: ' VBScript:msgbox(3)' }),
+      linkNode({ url: 'data:text/html;base64,PHNjcmlwdD5hbGVydCg0KTwvc2NyaXB0Pg==' }, 'autolink'),
+    )
+    expect(html).not.toMatch(/alert|msgbox|data:|vbscript/i)
+    expect(html.match(/href="#"/g)).toHaveLength(4)
   })
 
-  it('links internal links to the post', () => {
-    const link = {
-      type: 'link',
-      children: [text('our guide')],
-      direction: 'ltr',
-      format: '',
-      indent: 0,
-      version: 3,
-      fields: {
-        linkType: 'internal',
-        newTab: false,
-        doc: { relationTo: 'posts', value: { id: 3, slug: 'vat-guide' } },
-      },
-    }
-    const para = { ...paragraph(''), children: [link] }
-    const html = renderToStaticMarkup(<ArticleBody data={root([para])} />)
+  it('keeps ordinary links', () => {
+    const html = renderLinks(
+      linkNode({ linkType: 'custom', url: 'https://www.nrs.gov.ng/e-invoicing', newTab: true }),
+      linkNode({ linkType: 'custom', url: 'mailto:info@pronalytics.ng' }),
+      linkNode({ linkType: 'custom', url: '/contact#message' }),
+      linkNode({ url: 'https://example.com/a' }, 'autolink'),
+    )
+    expect(html).toContain('href="https://www.nrs.gov.ng/e-invoicing" rel="noopener noreferrer" target="_blank"')
+    expect(html).toContain('href="mailto:info@pronalytics.ng"')
+    expect(html).toContain('href="/contact#message"')
+    expect(html).toContain('href="https://example.com/a"')
+  })
+
+  it('links internal links to a published post, and never reveals an unpublished one', () => {
+    const internal = (value: unknown) => linkNode({ linkType: 'internal', doc: { relationTo: 'posts', value } })
+    const html = renderLinks(
+      internal({ id: 3, slug: 'vat-guide', _status: 'published' }),
+      internal({ id: 4, slug: 'secret-upcoming-post', _status: 'draft' }),
+      internal({ id: 5, slug: 'no-status-known' }),
+      internal(6),
+    )
     expect(html).toContain('href="/blog/vat-guide"')
+    expect(html).not.toContain('secret-upcoming-post')
+    expect(html).not.toContain('no-status-known')
+    expect(html.match(/href="\/blog"/g)).toHaveLength(3)
   })
 })

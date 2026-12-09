@@ -11,8 +11,8 @@ import PreviewBar from '@/components/blog/PreviewBar'
 import ShareLinks from '@/components/blog/ShareLinks'
 import { formatDate } from '@/cms/format'
 import { ArticleBody } from '@/cms/lexical'
-import { getCmsUser } from '@/cms/preview'
-import { findPostByPreviousSlug, getPostBySlug, getPreviewPost, getRelatedPosts } from '@/cms/queries'
+import { getCmsUser, resolveArticle } from '@/cms/preview'
+import { findPostByPreviousSlug, getRelatedPosts } from '@/cms/queries'
 import type { Category, Media, Post, Tag } from '@/payload-types'
 import Runtime from './runtime'
 // The blog list's styles (cards, cover art, newsletter, closing call to action), then the article's own.
@@ -26,15 +26,11 @@ type Params = Promise<{ slug: string }>
 // Matches metadataBase in components/RootDocument.tsx: share links and JSON-LD use the public address.
 const SITE_URL = 'https://pronalytics.ng'
 
-// One read per request, shared by generateMetadata and the page. Drafts are shown only while draft mode is on AND
-// the request still carries a valid CMS session: the draft-mode cookie alone (leaked, forwarded, or outliving a
-// logout) gets the public page.
-const loadPost = cache(async (slug: string): Promise<{ post: Post | null; preview: boolean }> => {
-  const { isEnabled } = await draftMode()
-  const user = isEnabled ? await getCmsUser() : null
-  if (user) return { post: await getPreviewPost(slug, user), preview: true }
-  return { post: await getPostBySlug(slug), preview: false }
-})
+// One read per request, shared by generateMetadata and the page. resolveArticle decides between draft and
+// published: a draft needs draft mode and a live CMS session, checked here on every render.
+const loadPost = cache(async (slug: string) =>
+  resolveArticle(slug, { draftModeEnabled: (await draftMode()).isEnabled, getUser: getCmsUser }),
+)
 
 // A deleted upload comes back as a bare id (or null), not a document.
 const asMedia = (value: unknown): Media | null => (value && typeof value === 'object' ? (value as Media) : null)
@@ -85,8 +81,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   }
 }
 
-// JSON inside <script> ends at the first `</script>`, whatever the JSON says, so every `<` is escaped (`<`
-// is still `<` to a JSON parser).
+// JSON inside <script> ends at the first `</script>`, whatever the JSON says. So every less-than sign is written as
+// the six-character JSON unicode escape for U+003C (backslash, u, 0, 0, 3, c), which a JSON parser reads back as <.
 function jsonLd(post: Post, url: string, description: string) {
   const image = shareImage(post)
   const pronalytics = { '@type': 'Organization', name: 'Pronalytics', url: SITE_URL }

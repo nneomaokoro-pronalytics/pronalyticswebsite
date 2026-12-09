@@ -1,5 +1,6 @@
 import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'
 import { type JSXConvertersFunction, LinkJSXConverter, RichText } from '@payloadcms/richtext-lexical/react'
+import { sanitizeUrl } from 'payload/shared'
 
 import type { CalloutBlock, Media } from '@/payload-types'
 
@@ -9,16 +10,36 @@ type LinkDoc = { relationTo?: string; value?: unknown }
 
 const TONES: CalloutBlock['tone'][] = ['deadline', 'action', 'note']
 
-// An internal link points at a post; unpopulated (or deleted) targets have no slug, so they go to the blog.
+// An internal link points at a post. Only a published target gets its URL: a draft's slug is unpublished
+// information, and unpopulated or deleted targets have no slug. Everything else goes to the blog.
 const internalDocToHref = ({ linkNode }: { linkNode: { fields: { doc?: LinkDoc | null } } }) => {
   const value = linkNode.fields.doc?.value
-  const slug = value && typeof value === 'object' && 'slug' in value ? (value as { slug?: unknown }).slug : null
-  return typeof slug === 'string' && slug ? `/blog/${encodeURIComponent(slug)}` : '/blog'
+  if (!value || typeof value !== 'object') return '/blog'
+  const { slug, _status } = value as { slug?: unknown; _status?: unknown }
+  return _status === 'published' && typeof slug === 'string' && slug ? `/blog/${encodeURIComponent(slug)}` : '/blog'
 }
+
+// Payload's link converters put the stored URL straight into href. React 19 neutralises `javascript:` only, so
+// every custom URL goes through Payload's own allow-list first (http, https, mailto, tel, relative, fragment;
+// anything else becomes `#`).
+type LinkArgs = { node: { fields: { url?: string } } }
+type LinkRender = (args: LinkArgs) => React.ReactNode
+const payloadLinks = LinkJSXConverter({ internalDocToHref: internalDocToHref as never }) as Record<
+  'link' | 'autolink',
+  LinkRender
+>
+const safe =
+  (render: LinkRender): LinkRender =>
+  (args) =>
+    render({
+      ...args,
+      node: { ...args.node, fields: { ...args.node.fields, url: sanitizeUrl(args.node.fields.url ?? '') } },
+    })
 
 const converters: JSXConvertersFunction = ({ defaultConverters }) => ({
   ...defaultConverters,
-  ...LinkJSXConverter({ internalDocToHref: internalDocToHref as never }),
+  link: safe(payloadLinks.link) as never,
+  autolink: safe(payloadLinks.autolink) as never,
   // A deleted upload comes back as a bare id (or nothing), not a document: render nothing.
   upload: ({ node }: { node: UploadNode }) => {
     if (!node.value || typeof node.value !== 'object') return null
