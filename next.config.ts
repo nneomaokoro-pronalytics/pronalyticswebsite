@@ -6,6 +6,8 @@ const pages = ['about', 'taxanchor360', 'tax-intelligence', 'contact', 'events']
 const config: NextConfig = {
   // The page scripts set up animations once, by hand; StrictMode's double run in dev would set them up twice.
   reactStrictMode: false,
+  // Several root layouts (site, landing, later Payload) need one app-wide 404 for unmatched URLs.
+  experimental: { globalNotFound: true },
   async redirects() {
     return [
       { source: '/index.html', destination: '/', statusCode: 301 },
