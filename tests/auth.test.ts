@@ -222,6 +222,43 @@ describe('there is always an active admin', () => {
     expect(after).toMatchObject({ role: 'admin', active: true })
   })
 
+  test('bulk deletes and updates cannot remove every active admin', async () => {
+    const a = await makeUser(payload, 'admin')
+    const b = await makeUser(payload, 'admin')
+    const writer = await makeUser(payload, 'writer')
+    const asA = { user: a, overrideAccess: false } as const
+    const admins = { role: { equals: 'admin' } } as const
+    const everyone = { id: { exists: true } } as const
+
+    await expect(payload.delete({ collection: 'users', where: admins, ...asA })).rejects.toThrow(LAST_ADMIN)
+    await expect(payload.delete({ collection: 'users', where: everyone, ...asA })).rejects.toThrow(LAST_ADMIN)
+    await expect(
+      payload.update({ collection: 'users', where: admins, data: { active: false }, ...asA }),
+    ).rejects.toThrow(LAST_ADMIN)
+    await expect(
+      payload.update({ collection: 'users', where: admins, data: { role: 'editor' }, ...asA }),
+    ).rejects.toThrow(LAST_ADMIN)
+
+    // Nothing changed.
+    const { docs } = await payload.find({ collection: 'users', sort: 'id', depth: 0 })
+    expect(docs.map((u) => [u.id, u.role, u.active])).toEqual([
+      [a.id, 'admin', true],
+      [b.id, 'admin', true],
+      [writer.id, 'writer', true],
+    ])
+
+    // A bulk change that leaves an active admin goes through.
+    const { docs: deactivated } = await payload.update({
+      collection: 'users',
+      where: { id: { equals: b.id } },
+      data: { active: false },
+      ...asA,
+    })
+    expect(deactivated.map((u) => u.active)).toEqual([false])
+    // B is now inactive, so A is the last active admin.
+    await expect(payload.delete({ collection: 'users', where: admins, ...asA })).rejects.toThrow(LAST_ADMIN)
+  })
+
   test('with two active admins, one can be demoted', async () => {
     const admin = await makeUser(payload, 'admin')
     const other = await makeUser(payload, 'admin')

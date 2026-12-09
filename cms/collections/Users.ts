@@ -8,13 +8,12 @@ import {
   type CollectionAfterChangeHook,
   type CollectionAfterLoginHook,
   type CollectionAfterOperationHook,
-  type CollectionBeforeChangeHook,
-  type CollectionBeforeDeleteHook,
   type CollectionBeforeLoginHook,
   type CollectionBeforeOperationHook,
   type CollectionBeforeValidateHook,
   type CollectionConfig,
   type PayloadRequest,
+  type Where,
 } from 'payload'
 
 import { hasRole, isAdmin } from '@/cms/access/roles'
@@ -81,7 +80,7 @@ const validateEmailAndPassword: CollectionBeforeValidateHook<User> = ({ data, op
 //   /api/users/first-register and the create-first-user screen.
 // - a user created by someone (an admin) gets a random password nobody knows, whatever was typed into the
 //   form; they set their own through the invite link. Only server-side bootstrap creates keep theirs.
-const guardOperations: CollectionBeforeOperationHook = ({ args, operation, req }) => {
+const guardOperations: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
   if (operation === 'forgotPassword' && req.context?.accessLink !== true) throw new Forbidden(req.t)
   if (operation === 'create') {
     if (!req.user && req.context?.bootstrap !== true) throw new Forbidden(req.t)
@@ -94,6 +93,7 @@ const guardOperations: CollectionBeforeOperationHook = ({ args, operation, req }
     const error = passwordError((args as { data?: { password?: unknown } }).data?.password)
     if (error) throw error
   }
+  await keepAnActiveAdmin(operation, args as Record<string, unknown>, req)
   return args
 }
 
@@ -116,35 +116,46 @@ const clearUsedResetToken: CollectionAfterOperationHook = async ({ operation, re
 
 const LAST_ADMIN = 'There must be at least one active admin.'
 
-async function otherActiveAdmins(req: PayloadRequest, id: number | string): Promise<number> {
-  const { totalDocs } = await req.payload.count({
-    collection: 'users',
-    where: { and: [{ role: { equals: 'admin' } }, { active: { equals: true } }, { id: { not_equals: id } }] },
-    req,
-  })
-  return totalDocs
-}
-
-const isActiveAdmin = (user: Partial<User> | undefined) => user?.role === 'admin' && user.active !== false
+// Active means not explicitly deactivated: `active` defaults to true, and a null counts as active, as it does
+// for rejectInactive.
+const isActive: Where = { or: [{ active: { equals: true } }, { active: { exists: false } }] }
 
 // Keep at least one active admin, or nobody could invite people or issue links again (createAdmin refuses
-// once any admin exists). Applies to changes made by a user, i.e. every HTTP path; server code without a user
-// (test resets, seeds) is trusted, like everywhere else in the Local API.
-const keepAnActiveAdmin: CollectionBeforeChangeHook<User> = async ({ data, operation, originalDoc, req }) => {
-  if (operation !== 'update' || !req.user || !originalDoc || !isActiveAdmin(originalDoc)) return data
-  const after = { role: data.role ?? originalDoc.role, active: data.active ?? originalDoc.active }
-  if (!isActiveAdmin(after) && (await otherActiveAdmins(req, originalDoc.id)) === 0) {
-    throw new APIError(LAST_ADMIN, 400, null, true)
+// once any admin exists).
+// - It runs once per operation, before any document is touched, on the whole set the operation targets: by
+//   id, or every document a bulk `where` matches. Bulk operations process their documents in parallel, so
+//   per-document hooks would each see the others' admins still in place and let all of them go.
+// - It applies to changes made by a user, i.e. every HTTP path. Server code without a user (test resets,
+//   seeds) is trusted, like everywhere else in the Local API.
+// - Residual: two separate requests that each remove a different one of the last two admins at the same instant
+//   can both pass. That needs two admins acting simultaneously against each other.
+async function keepAnActiveAdmin(operation: string, args: Record<string, unknown>, req: PayloadRequest) {
+  if (!req.user || (operation !== 'update' && operation !== 'delete')) return
+  if (operation === 'update') {
+    const data = (args.data ?? {}) as Partial<User>
+    const demotes = data.role !== undefined && data.role !== 'admin'
+    if (!demotes && data.active !== false) return
   }
-  return data
-}
 
-const keepAnActiveAdminOnDelete: CollectionBeforeDeleteHook = async ({ id, req }) => {
-  if (!req.user) return
-  const user = await req.payload.findByID({ collection: 'users', id, depth: 0, disableErrors: true, req })
-  if (user && isActiveAdmin(user) && (await otherActiveAdmins(req, id)) === 0) {
-    throw new APIError(LAST_ADMIN, 400, null, true)
-  }
+  // The documents this operation would touch, as this user is allowed to see them.
+  const scope: Where =
+    args.id !== undefined ? { id: { equals: args.id as number | string } } : ((args.where as Where) ?? {})
+  const { docs: targets } = await req.payload.find({
+    collection: 'users',
+    where: { and: [scope, { role: { equals: 'admin' } }, isActive] },
+    pagination: false,
+    depth: 0,
+    overrideAccess: false,
+    req,
+  })
+  if (targets.length === 0) return
+
+  const { totalDocs: remaining } = await req.payload.count({
+    collection: 'users',
+    where: { and: [{ role: { equals: 'admin' } }, isActive, { id: { not_in: targets.map((u) => u.id) } }] },
+    req,
+  })
+  if (remaining === 0) throw new APIError(LAST_ADMIN, 400, null, true)
 }
 
 const rejectInactive: CollectionBeforeLoginHook<User> = ({ req, user }) => {
@@ -206,8 +217,6 @@ export const Users: CollectionConfig = {
   hooks: {
     beforeOperation: [guardOperations],
     beforeValidate: [validateEmailAndPassword],
-    beforeChange: [keepAnActiveAdmin],
-    beforeDelete: [keepAnActiveAdminOnDelete],
     beforeLogin: [rejectInactive],
     afterLogin: [markLoggedIn],
     afterChange: [endSessionsOnDeactivate],
