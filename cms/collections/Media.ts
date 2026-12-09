@@ -41,6 +41,9 @@ export const Media: CollectionConfig = {
     ],
   },
   upload: {
+    // Raster images only. Uploads are served publicly (from the site's own origin when stored on disk), so an
+    // SVG or HTML file could carry script.
+    mimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'],
     imageSizes: [
       { name: 'card', width: 800, formatOptions: webp },
       { name: 'hero', width: 1800, formatOptions: webp },

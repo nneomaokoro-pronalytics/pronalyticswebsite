@@ -1,0 +1,225 @@
+import {
+  BlockquoteFeature,
+  BlocksFeature,
+  BoldFeature,
+  FixedToolbarFeature,
+  HeadingFeature,
+  InlineToolbarFeature,
+  ItalicFeature,
+  lexicalEditor,
+  LinkFeature,
+  OrderedListFeature,
+  ParagraphFeature,
+  UnderlineFeature,
+  UnorderedListFeature,
+  UploadFeature,
+} from '@payloadcms/richtext-lexical'
+import type { Access, CollectionConfig, FieldAccess, Where } from 'payload'
+
+import { hasRole, isLoggedIn } from '../access/roles'
+import { Callout } from '../blocks/Callout'
+import { slugField } from '../fields/slug'
+import {
+  computeReadingTime,
+  guardPublish,
+  setAuthors,
+  stampPublishedAt,
+  trackSlugChange,
+  uniquePostSlug,
+  writersSaveDrafts,
+} from '../hooks/posts'
+
+// Every rule that depends on who owns a post returns a query, not a yes or no, so bulk operations with a broad
+// `where` are narrowed to the permitted posts in the database query itself.
+
+const published: Where = { _status: { equals: 'published' } }
+
+const readPosts: Access = ({ req }) => {
+  if (hasRole(req.user, 'editor', 'admin')) return true
+  if (req.user) return { or: [{ createdBy: { equals: req.user.id } }, published] }
+  return published
+}
+
+// Version history holds every draft and the review notes, so writers see only their own posts' history.
+const readPostVersions: Access = ({ req }) => {
+  if (hasRole(req.user, 'editor', 'admin')) return true
+  if (req.user) return { 'version.createdBy': { equals: req.user.id } }
+  return false
+}
+
+const updatePosts: Access = ({ req }) => {
+  if (hasRole(req.user, 'editor', 'admin')) return true
+  if (req.user) return { createdBy: { equals: req.user.id } }
+  return false
+}
+
+// A writer may delete their own post only if it has never been published.
+const deletePosts: Access = ({ req }) => {
+  if (hasRole(req.user, 'editor', 'admin')) return true
+  if (!req.user) return false
+  const neverPublished: Where[] = [{ publishedAt: { exists: false } }, { _status: { not_equals: 'published' } }]
+  return { and: [{ createdBy: { equals: req.user.id } }, ...neverPublished] }
+}
+
+const editorsOnly: FieldAccess = ({ req }) => hasRole(req.user, 'editor', 'admin')
+// Review notes are between a post's writer and the editors.
+const ownerOrEditor: FieldAccess = ({ req, doc }) => {
+  if (hasRole(req.user, 'editor', 'admin')) return true
+  const owner = doc?.createdBy
+  return Boolean(req.user) && (typeof owner === 'object' ? owner?.id : owner) === req.user?.id
+}
+const serverOnly: FieldAccess = () => false
+
+export const Posts: CollectionConfig = {
+  slug: 'posts',
+  admin: {
+    useAsTitle: 'title',
+    defaultColumns: ['title', 'category', 'reviewStatus', '_status', 'publishedAt'],
+  },
+  access: {
+    read: readPosts,
+    readVersions: readPostVersions,
+    create: isLoggedIn,
+    update: updatePosts,
+    delete: deletePosts,
+  },
+  versions: {
+    drafts: { autosave: { interval: 2000 }, schedulePublish: true },
+    maxPerDoc: 50,
+  },
+  hooks: {
+    beforeOperation: [writersSaveDrafts],
+    // guardPublish runs first, so nothing else is computed for a save that is about to be refused.
+    beforeChange: [guardPublish, setAuthors, computeReadingTime, stampPublishedAt, trackSlugChange],
+  },
+  fields: [
+    { name: 'title', type: 'text', required: true },
+    {
+      ...slugField('title'),
+      admin: {
+        position: 'sidebar',
+        description:
+          'Used in the URL. Generated from the title when left empty. Changing it on a live post keeps a redirect.',
+      },
+      hooks: { beforeValidate: [uniquePostSlug] },
+    },
+    {
+      name: 'previousSlugs',
+      type: 'text',
+      hasMany: true,
+      index: true,
+      admin: { hidden: true },
+      access: { create: serverOnly, update: serverOnly },
+    },
+    {
+      name: 'excerpt',
+      type: 'textarea',
+      required: true,
+      maxLength: 240,
+      admin: { description: 'At most 240 characters. Shown on cards and under the article title.' },
+    },
+    {
+      name: 'category',
+      type: 'relationship',
+      relationTo: 'categories',
+      required: true,
+      hasMany: false,
+      admin: { position: 'sidebar' },
+    },
+    { name: 'tags', type: 'relationship', relationTo: 'tags', hasMany: true, admin: { position: 'sidebar' } },
+    {
+      name: 'coverImage',
+      type: 'upload',
+      relationTo: 'media',
+      admin: { description: "Optional. Without one, the category's art is used." },
+    },
+    {
+      name: 'body',
+      type: 'richText',
+      required: true,
+      editor: lexicalEditor({
+        features: () => [
+          ParagraphFeature(),
+          HeadingFeature({ enabledHeadingSizes: ['h2', 'h3', 'h4'] }),
+          BoldFeature(),
+          ItalicFeature(),
+          UnderlineFeature(),
+          OrderedListFeature(),
+          UnorderedListFeature(),
+          LinkFeature({ enabledCollections: ['posts'] }),
+          BlockquoteFeature(),
+          UploadFeature({ enabledCollections: ['media'] }),
+          BlocksFeature({ blocks: [Callout] }),
+          FixedToolbarFeature(),
+          InlineToolbarFeature(),
+        ],
+      }),
+    },
+    {
+      name: 'featured',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: { position: 'sidebar', description: 'The newest featured post leads the blog page.' },
+      access: { create: editorsOnly, update: editorsOnly },
+    },
+    {
+      name: 'publishedAt',
+      type: 'date',
+      index: true,
+      admin: { position: 'sidebar', date: { pickerAppearance: 'dayAndTime' }, description: 'Set on first publish.' },
+      access: { create: editorsOnly, update: editorsOnly },
+    },
+    {
+      name: 'readingTime',
+      type: 'number',
+      admin: { position: 'sidebar', readOnly: true, description: 'Minutes, computed from the body.' },
+      access: { create: serverOnly, update: serverOnly },
+    },
+    {
+      name: 'reviewStatus',
+      type: 'select',
+      required: true,
+      defaultValue: 'draft',
+      options: [
+        { label: 'Draft', value: 'draft' },
+        { label: 'In review', value: 'in_review' },
+        { label: 'Changes requested', value: 'changes_requested' },
+      ],
+      admin: { position: 'sidebar' },
+    },
+    {
+      name: 'reviewNotes',
+      type: 'textarea',
+      admin: { description: 'Written by an editor when sending a post back.' },
+      access: { read: ownerOrEditor, create: editorsOnly, update: editorsOnly },
+    },
+    {
+      name: 'seo',
+      type: 'group',
+      fields: [
+        { name: 'metaTitle', type: 'text', admin: { description: 'Falls back to the title.' } },
+        { name: 'metaDescription', type: 'textarea', admin: { description: 'Falls back to the excerpt.' } },
+        {
+          name: 'ogImage',
+          type: 'upload',
+          relationTo: 'media',
+          admin: { description: 'Falls back to the cover image, then the site default.' },
+        },
+      ],
+    },
+    {
+      name: 'createdBy',
+      type: 'relationship',
+      relationTo: 'users',
+      admin: { position: 'sidebar', readOnly: true },
+      access: { read: isLoggedIn, create: serverOnly, update: serverOnly },
+    },
+    {
+      name: 'updatedBy',
+      type: 'relationship',
+      relationTo: 'users',
+      admin: { position: 'sidebar', readOnly: true },
+      access: { read: isLoggedIn, create: serverOnly, update: serverOnly },
+    },
+  ],
+}

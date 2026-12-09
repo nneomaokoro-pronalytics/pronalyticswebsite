@@ -40,6 +40,24 @@ describe('media', () => {
     await expect(upload(writer, null)).rejects.toThrow()
   })
 
+  // Payload already refuses SVGs carrying scripts; the mimeTypes allow-list refuses every SVG.
+  test('an SVG upload is rejected, even a harmless-looking one', async () => {
+    const writer = await makeUser(payload, 'writer')
+    const svg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>',
+    )
+    await expect(
+      payload.create({
+        collection: 'media',
+        overrideAccess: false,
+        user: writer,
+        data: { alt: 'x' },
+        file: { data: svg, mimetype: 'image/svg+xml', name: 'shape.svg', size: svg.length },
+      }),
+    ).rejects.toThrow()
+    expect((await payload.count({ collection: 'media' })).totalDocs).toBe(0)
+  })
+
   test('anonymous users cannot upload', async () => {
     await expect(
       payload.create({

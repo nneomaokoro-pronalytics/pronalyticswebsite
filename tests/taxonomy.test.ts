@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { CATEGORY_SEED } from '@/cms/seed/categories'
 import { up as seedCategories } from '@/migrations/20261209_181500_seed_categories'
 
-import { getTestPayload, makeUser, resetDb } from './helpers'
+import { getTestPayload, makeCategory, makeUser, postData, resetDb } from './helpers'
 
 let payload: Payload
 
@@ -60,8 +60,22 @@ describe('categories', () => {
     expect(res.docs.map((c) => c.slug)).toEqual(CATEGORY_SEED.map((c) => c.slug))
   })
 
-  // Un-todo in Task 6, once the posts collection exists.
-  test.todo('deleting a category used by a post rejects with 409 and "used by 1 posts"')
+  test('deleting a category used by a post rejects with 409 and "used by 1 posts"', async () => {
+    const editor = await makeUser(payload, 'editor')
+    const category = await makeCategory(payload, 'Alpha')
+    await payload.create({ collection: 'posts', overrideAccess: true, data: postData(category) })
+    const attempt = payload.delete({ collection: 'categories', id: category.id, overrideAccess: false, user: editor })
+    await expect(attempt).rejects.toThrow('This category is used by 1 posts. Move them first.')
+    await expect(attempt).rejects.toMatchObject({ status: 409 })
+    expect((await payload.count({ collection: 'categories' })).totalDocs).toBe(1)
+  })
+
+  test('an unused category can be deleted', async () => {
+    const editor = await makeUser(payload, 'editor')
+    const category = await makeCategory(payload, 'Alpha')
+    await payload.delete({ collection: 'categories', id: category.id, overrideAccess: false, user: editor })
+    expect((await payload.count({ collection: 'categories' })).totalDocs).toBe(0)
+  })
 })
 
 describe('tags', () => {

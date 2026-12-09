@@ -1,0 +1,145 @@
+import type { Payload } from 'payload'
+import { beforeEach, describe, expect, test } from 'vitest'
+
+import type { Category, Post, User } from '@/payload-types'
+
+import { getTestPayload, makeCategory, makeUser, postData, resetDb, richText } from './helpers'
+
+let payload: Payload
+let category: Category
+let editor: User
+
+beforeEach(async () => {
+  payload = await getTestPayload()
+  await resetDb(payload)
+  category = await makeCategory(payload)
+  editor = await makeUser(payload, 'editor')
+})
+
+const create = (overrides: Record<string, unknown> = {}) =>
+  payload.create({ collection: 'posts', overrideAccess: false, user: editor, data: postData(category, overrides) })
+
+const update = (post: Post, data: Record<string, unknown>) =>
+  payload.update({ collection: 'posts', id: post.id, overrideAccess: false, user: editor, data })
+
+describe('publishing', () => {
+  test('publishedAt is set on first publish and kept on later ones', async () => {
+    const post = await create({ reviewStatus: 'in_review' })
+    expect(post.publishedAt ?? null).toBeNull()
+    const first = await update(post, { _status: 'published' })
+    expect(first.publishedAt).toBeTruthy()
+    expect(first.reviewStatus).toBe('draft')
+
+    await new Promise((r) => setTimeout(r, 20))
+    const second = await update(post, { _status: 'published', title: 'Again' })
+    expect(second.publishedAt).toBe(first.publishedAt)
+  })
+})
+
+describe('readingTime', () => {
+  test('a body of 450 words reads in 3 minutes', async () => {
+    const post = await create({ body: richText(Array(450).fill('word').join(' ')) })
+    expect(post.readingTime).toBe(3)
+  })
+})
+
+describe('slugs', () => {
+  test("renaming a published post's slug records the old one, and renaming back swaps them", async () => {
+    const post = await create({ slug: 'a' })
+    await update(post, { _status: 'published' })
+    const renamed = await update(post, { slug: 'b' })
+    expect(renamed.slug).toBe('b')
+    expect(renamed.previousSlugs).toEqual(['a'])
+    const back = await update(post, { slug: 'a' })
+    expect(back.slug).toBe('a')
+    expect(back.previousSlugs).toEqual(['b'])
+  })
+
+  test("a writer's draft rename of a live post is recorded when an editor publishes it", async () => {
+    const writer = await makeUser(payload, 'writer')
+    const post = await payload.create({
+      collection: 'posts',
+      overrideAccess: false,
+      user: writer,
+      data: postData(category, { slug: 'a' }),
+    })
+    await update(post, { _status: 'published' })
+    await payload.update({ collection: 'posts', id: post.id, overrideAccess: false, user: writer, data: { slug: 'b' } })
+    const live = await payload.findByID({ collection: 'posts', id: post.id, depth: 0 })
+    expect(live.slug).toBe('a')
+
+    const published = await update(post, { _status: 'published' })
+    expect(published.slug).toBe('b')
+    expect(published.previousSlugs).toEqual(['a'])
+  })
+
+  test('renaming a never-published post records nothing', async () => {
+    const post = await create({ slug: 'a' })
+    const renamed = await update(post, { slug: 'b' })
+    expect(renamed.previousSlugs ?? []).toEqual([])
+  })
+
+  test('an edit that does not send the slug keeps it', async () => {
+    const post = await create({ title: 'First title' })
+    const updated = await update(post, { title: 'Second title' })
+    expect(updated.slug).toBe('first-title')
+  })
+
+  test('two posts titled "Same" get same and same-2, and a third gets same-3', async () => {
+    const a = await create({ title: 'Same' })
+    const b = await create({ title: 'Same' })
+    const c = await create({ title: 'Same' })
+    expect([a.slug, b.slug, c.slug]).toEqual(['same', 'same-2', 'same-3'])
+  })
+
+  test("a generated slug skips another post's previous slugs", async () => {
+    const post = await create({ slug: 'same' })
+    await update(post, { _status: 'published' })
+    await update(post, { slug: 'renamed' })
+    const next = await create({ title: 'Same' })
+    expect(next.slug).toBe('same-2')
+  })
+
+  test("a typed slug clashing with another post's previous slug rejects", async () => {
+    const post = await create({ slug: 'old' })
+    await update(post, { _status: 'published' })
+    await update(post, { slug: 'new' })
+    await expect(create({ slug: 'old' })).rejects.toThrow(/slug/i)
+  })
+
+  test("a typed slug clashing with another post's slug rejects", async () => {
+    await create({ slug: 'taken' })
+    await expect(create({ slug: 'taken' })).rejects.toThrow(/slug/i)
+  })
+})
+
+describe('validation', () => {
+  test('an excerpt of 241 characters rejects', async () => {
+    await expect(create({ excerpt: 'x'.repeat(241) })).rejects.toThrow()
+    await create({ excerpt: 'x'.repeat(240) })
+  })
+
+  test('creating without a category rejects', async () => {
+    await expect(create({ category: undefined })).rejects.toThrow()
+  })
+})
+
+describe('authors', () => {
+  test('createdBy and updatedBy are set from the user', async () => {
+    const writer = await makeUser(payload, 'writer')
+    const post = await payload.create({
+      collection: 'posts',
+      overrideAccess: false,
+      user: writer,
+      data: postData(category),
+    })
+    const created = await payload.findByID({ collection: 'posts', id: post.id, depth: 0, draft: true })
+    expect(created.createdBy).toBe(writer.id)
+    expect(created.updatedBy).toBe(writer.id)
+
+    await update(post, { title: 'Edited by the editor' })
+    const edited = await payload.findByID({ collection: 'posts', id: post.id, depth: 0, draft: true })
+    expect(edited.createdBy).toBe(writer.id)
+    expect(edited.updatedBy).toBe(editor.id)
+  })
+})

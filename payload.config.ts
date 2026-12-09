@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url'
 
 import { Categories } from './cms/collections/Categories'
 import { Media } from './cms/collections/Media'
+import { Posts } from './cms/collections/Posts'
 import { Tags } from './cms/collections/Tags'
 import { Users } from './cms/collections/Users'
 import { storagePlugins } from './cms/storage'
@@ -19,7 +20,8 @@ export default buildConfig({
     user: Users.slug,
     importMap: { baseDir: dirname },
   },
-  collections: [Users, Media, Categories, Tags],
+  // Posts last: tests/helpers.ts resetDb deletes in reverse order, and posts reference the others.
+  collections: [Users, Media, Categories, Tags, Posts],
   editor: lexicalEditor(),
   plugins: [...storagePlugins()],
   secret: process.env.PAYLOAD_SECRET || '',

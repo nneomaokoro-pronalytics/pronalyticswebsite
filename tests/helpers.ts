@@ -3,7 +3,7 @@ import { getPayload, type CollectionSlug, type Payload } from 'payload'
 
 import config from '@payload-config'
 import type { Role } from '@/cms/access/roles'
-import type { User } from '@/payload-types'
+import type { Category, User } from '@/payload-types'
 
 export const TEST_PASSWORD = 'correct-horse-battery'
 
@@ -53,4 +53,46 @@ export async function makeUser(payload: Payload, role: Role, email?: string): Pr
     // The users beforeOperation hook only lets anonymous Local API creates through with this flag.
     context: { bootstrap: true },
   })
+}
+
+// A Lexical document holding one paragraph per argument.
+export function richText(...paragraphs: string[]) {
+  return {
+    root: {
+      type: 'root',
+      direction: null,
+      format: '',
+      indent: 0,
+      version: 1,
+      children: paragraphs.map((text) => ({
+        type: 'paragraph',
+        direction: null,
+        format: '',
+        indent: 0,
+        version: 1,
+        textFormat: 0,
+        textStyle: '',
+        children: [{ type: 'text', text, detail: 0, format: 0, mode: 'normal', style: '', version: 1 }],
+      })),
+    },
+  } as const
+}
+
+export async function makeCategory(payload: Payload, name = 'Editorial'): Promise<Category> {
+  return payload.create({
+    collection: 'categories',
+    overrideAccess: true,
+    data: { name, slug: name.toLowerCase(), description: 'd', icon: 'pen', theme: 'gold', order: 1 },
+  })
+}
+
+// The fields a post needs to pass validation. The slug is left out, so the server generates it.
+export function postData(category: Category | number, overrides: Record<string, unknown> = {}): never {
+  return {
+    title: 'A post',
+    excerpt: 'A short excerpt.',
+    category: typeof category === 'number' ? category : category.id,
+    body: richText('Some words in the body.'),
+    ...overrides,
+  } as never
 }
