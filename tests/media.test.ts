@@ -96,17 +96,46 @@ describe('media', () => {
     expect(stored.createdBy).toBe(a.id)
   })
 
-  test("a writer can delete their own upload but not another writer's", async () => {
-    const a = await makeUser(payload, 'writer')
-    const b = await makeUser(payload, 'writer')
-    const mine = await upload(a)
-    const theirs = await upload(b)
+  test('a writer cannot change, replace or delete an upload, not even their own', async () => {
+    const writer = await makeUser(payload, 'writer')
+    const mine = await upload(writer)
+    const asWriter = { collection: 'media', id: mine.id, overrideAccess: false, user: writer } as const
+    await expect(payload.update({ ...asWriter, data: { alt: 'Changed', caption: 'Changed' } })).rejects.toThrow(/not allowed/)
+    const other = await sharp({ create: { width: 900, height: 600, channels: 3, background: '#aa0000' } })
+      .png()
+      .toBuffer()
     await expect(
-      payload.delete({ collection: 'media', id: theirs.id, overrideAccess: false, user: a }),
-    ).rejects.toThrow()
-    await payload.delete({ collection: 'media', id: mine.id, overrideAccess: false, user: a })
-    const left = await payload.find({ collection: 'media', overrideAccess: true })
-    expect(left.docs.map((d) => d.id)).toEqual([theirs.id])
+      payload.update({
+        ...asWriter,
+        data: {},
+        file: { data: other, mimetype: 'image/png', name: `swap-${Date.now()}.png`, size: other.length },
+      }),
+    ).rejects.toThrow(/not allowed/)
+    await expect(payload.delete(asWriter)).rejects.toThrow(/not allowed/)
+    const stored = await payload.findByID({ collection: 'media', id: mine.id, overrideAccess: true, depth: 0 })
+    expect(stored.alt).toBe('A photo')
+    expect(stored.filename).toBe(mine.filename)
+    expect(stored.width).toBe(2000)
+  })
+
+  test("an editor can change and replace any upload's file, alt and caption", async () => {
+    const writer = await makeUser(payload, 'writer')
+    const editor = await makeUser(payload, 'editor')
+    const doc = await upload(writer)
+    const other = await sharp({ create: { width: 900, height: 600, channels: 3, background: '#00aa00' } })
+      .png()
+      .toBuffer()
+    const updated = await payload.update({
+      collection: 'media',
+      id: doc.id,
+      overrideAccess: false,
+      user: editor,
+      data: { alt: 'Fixed alt', caption: 'A caption' },
+      file: { data: other, mimetype: 'image/png', name: `fixed-${Date.now()}.png`, size: other.length },
+    })
+    expect(updated.alt).toBe('Fixed alt')
+    expect(updated.caption).toBe('A caption')
+    expect(updated.width).toBe(900)
   })
 
   test('an editor can delete any upload', async () => {

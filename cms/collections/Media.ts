@@ -1,24 +1,20 @@
-import type { Access, CollectionConfig } from 'payload'
+import type { CollectionConfig } from 'payload'
 
-import { hasRole, isLoggedIn } from '../access/roles'
+import { isEditorOrAdmin, isLoggedIn } from '../access/roles'
 import { revalidateMediaHook } from '../revalidate'
 
 const webp = { format: 'webp', options: { quality: 80 } } as const
 
-// Editors and admins manage every upload; anyone else only their own.
-const ownOrEditor: Access = ({ req }) => {
-  if (!req.user) return false
-  if (hasRole(req.user, 'editor', 'admin')) return true
-  return { createdBy: { equals: req.user.id } }
-}
-
 export const Media: CollectionConfig = {
   slug: 'media',
+  // Anyone signed in uploads; only editors and admins change or delete an upload. An image may already be on a live
+  // article, and a change to it (a new file, alt text, caption) goes live at once, without an editor's review. So a
+  // writer who wants a different image uploads a new one, and an editor fixes an existing one.
   access: {
     read: () => true,
     create: isLoggedIn,
-    update: ownOrEditor,
-    delete: ownOrEditor,
+    update: isEditorOrAdmin,
+    delete: isEditorOrAdmin,
   },
   admin: { useAsTitle: 'alt' },
   fields: [
