@@ -1,0 +1,85 @@
+/* Design tokens live in app/globals.css. */
+:root{--sec:clamp(64px,8vw,112px)}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--paper);color:var(--text);font:400 1rem/1.6 var(--sans);letter-spacing:-.015em;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+h1,h2,p{margin:0}
+h1,h2{font-family:var(--sans);color:var(--ink)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.wrap{max-width:calc(var(--wrap) + var(--gutter)*2);margin-inline:auto;padding-inline:var(--gutter)}
+
+.btn{display:inline-flex;align-items:center;gap:14px;height:52px;padding:0 24px;border:1px solid var(--ink);border-radius:999px;background:var(--ink);color:#fff;font:500 .9375rem/1 var(--sans);text-decoration:none;cursor:pointer;transition:background .2s}
+.btn:hover{background:var(--ink-2)}
+.btn-pill{padding:0 8px 0 24px;gap:12px}
+.btn-pill .ar{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.12);transition:transform .45s var(--ease)}
+.btn-pill:hover .ar{transform:rotate(-45deg)}
+.text-link{display:inline-flex;align-items:center;gap:8px;color:var(--ink);font-weight:500;text-decoration:none;border-bottom:1px solid var(--ink);padding-bottom:3px;transition:border-color .2s}
+.text-link:hover{border-color:var(--gold)}
+.lede{color:var(--muted);font-size:1.125rem;line-height:1.65;max-width:560px}
+
+/* hero: same wash as the other pages' heroes */
+.nf-hero{position:relative;isolation:isolate;padding-block:clamp(48px,6vw,96px) clamp(40px,5vw,72px)}
+.nf-hero::before{content:"";position:absolute;z-index:-1;top:0;bottom:-48px;left:calc(50% - 50vw);right:calc(50% - 50vw);-webkit-mask-image:linear-gradient(180deg,#000 55%,transparent);mask-image:linear-gradient(180deg,#000 55%,transparent);background:
+  radial-gradient(ellipse 45% 70% at 0% 35%,rgba(66,133,224,.16),transparent 70%),
+  linear-gradient(90deg,#E6EFFB 0%,#F1F6FD 35%,#FFFFFF 62%)}
+.nf-grid{display:grid;grid-template-columns:7fr 5fr;gap:clamp(40px,6vw,96px);align-items:center}
+.nf h1{font-weight:600;font-size:clamp(2.5rem,1.3rem + 4.4vw,5rem);line-height:.96;letter-spacing:-.065em;max-width:11ch;text-wrap:balance}
+.nf h1 em{font-style:normal}
+.nf .lede{margin-top:28px}
+.nf-actions{display:flex;align-items:center;flex-wrap:wrap;gap:20px 28px;margin-top:36px}
+
+/* the record card: the address looked up, on a sheet filed over another */
+/* the face and the sheet under it are both pseudo-elements, so their order holds while the card animates */
+.nf-card{position:relative;isolation:isolate;padding:28px}
+.nf-card::before,.nf-card::after{content:"";position:absolute;inset:0;z-index:-1;border:1px solid var(--rule);border-radius:var(--r)}
+.nf-card::before{background:var(--stone);transform:rotate(4deg) translate(10px,6px);transform-origin:bottom left}
+.nf-card::after{background:#fff;box-shadow:0 40px 80px -40px rgba(5,31,56,.35),0 12px 24px -18px rgba(5,31,56,.18)}
+.nf-card-head{display:flex;align-items:center;gap:12px;font-size:.875rem;font-weight:500;color:var(--muted)}
+.nf-card-ico{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;background:var(--stone);color:var(--ink)}
+.nf-card-ico svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.nf-addr{margin-top:22px;padding-bottom:24px;border-bottom:1px solid var(--rule);font-size:clamp(1.375rem,1.1rem + .9vw,1.75rem);font-weight:500;line-height:1.2;letter-spacing:-.04em;color:var(--ink);overflow-wrap:anywhere}
+.nf-addr span{color:var(--faint)}
+.nf-rows{margin:0}
+.nf-rows>div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding-block:16px;border-bottom:1px solid var(--rule-soft)}
+.nf-rows>div:last-child{border-bottom:0;padding-bottom:0}
+.nf-rows dt{font-size:.875rem;color:var(--muted)}
+.nf-rows dd{margin:0;text-align:right}
+.nf-rows a{display:inline-block;font-weight:600;letter-spacing:-.025em;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--rule);transition:border-color .2s}
+.nf-rows a:hover{border-color:var(--gold)}
+.nf-rows small{display:block;font-size:.75rem;font-weight:400;letter-spacing:-.01em;color:var(--faint)}
+.nf-chip{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 12px;border-radius:999px;background:rgba(163,38,27,.07);color:var(--danger);font-size:.8125rem;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.nf-chip::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.nf-chip.is-soon{background:rgba(255,198,55,.18);color:var(--gold-ink)}
+
+/* the way back in */
+.nf-pages{padding-bottom:var(--sec)}
+.nf-pages h2{padding-top:clamp(32px,4vw,48px);border-top:1px solid var(--rule);font-size:1.25rem;font-weight:600;letter-spacing:-.035em}
+.nf-pages ul{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:24px 0 0;padding:0;list-style:none}
+.nf-pages .px-item{height:100%;padding:18px;border:1px solid var(--rule);border-radius:var(--r-sm)}
+.nf-pages .px-item:hover{border-color:transparent}
+
+/* the address is read in the browser: hold what depends on it until then, unless scripts can't run */
+.nf.is-pending .nf-copy,.nf.is-pending .nf-card{visibility:hidden}
+@media (scripting:none){.nf.is-pending .nf-copy,.nf.is-pending .nf-card{visibility:visible}}
+
+/* one entrance: the record is filed */
+@media (prefers-reduced-motion:no-preference){
+  .nf-card{animation:nf-file .8s var(--ease) .15s backwards}
+  .nf-card::before{animation:nf-sheet 1s var(--ease) .15s backwards}
+}
+@keyframes nf-file{from{opacity:0;transform:translateY(24px)}}
+@keyframes nf-sheet{from{transform:none}}
+
+@media (max-width:900px){
+  .nf-grid{grid-template-columns:1fr}
+  .nf-card{max-width:520px;margin-right:12px}
+  .nf-pages ul{grid-template-columns:1fr 1fr}
+}
+@media (max-width:560px){
+  .nf-pages ul{grid-template-columns:1fr}
+  .nf-card{padding:22px}
+  .nf-rows>div{flex-direction:column;gap:6px}
+  .nf-rows dd{text-align:left}
+}
