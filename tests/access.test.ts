@@ -1,4 +1,5 @@
-import { createLocalReq, restoreVersionOperation, type Payload } from 'payload'
+import { schedulePublishHandler } from '@payloadcms/ui/utilities/schedulePublishHandler'
+import { createLocalReq, docAccessOperation, restoreVersionOperation, type Payload } from 'payload'
 import { beforeEach, describe, expect, test } from 'vitest'
 
 import type { Category, Post, User } from '@/payload-types'
@@ -94,15 +95,15 @@ describe('writers', () => {
 
   test('a writer cannot publish with a bulk update', async () => {
     const post = await create(writer)
-    const res = await payload.update({
-      collection: 'posts',
-      where: { id: { exists: true } },
-      overrideAccess: false,
-      user: writer,
-      data: { _status: 'published' },
-    })
-    expect(res.docs).toHaveLength(0)
-    expect(res.errors).toHaveLength(1)
+    await expect(
+      payload.update({
+        collection: 'posts',
+        where: { id: { exists: true } },
+        overrideAccess: false,
+        user: writer,
+        data: { _status: 'published' },
+      }),
+    ).rejects.toThrow()
     expect((await live(post))._status).toBe('draft')
   })
 
@@ -152,6 +153,27 @@ describe('writers', () => {
     })
     expect(restored._status).toBe('draft')
     expect((await live(post))._status).toBe('draft')
+  })
+
+  test("a writer's unpublishAllLocales flag can't overwrite the published version in history", async () => {
+    const post = await publish(await create(writer))
+    await payload.update({
+      collection: 'posts',
+      id: post.id,
+      overrideAccess: false,
+      user: writer,
+      unpublishAllLocales: true,
+      data: { title: 'Writer draft' },
+    })
+    const { docs } = await payload.findVersions({
+      collection: 'posts',
+      where: { parent: { equals: post.id } },
+      depth: 0,
+      limit: 0,
+    })
+    expect(docs.some((v) => v.version._status === 'published' && v.version.title === 'A post')).toBe(true)
+    expect(docs.some((v) => v.version.title === 'Writer draft')).toBe(true)
+    expect((await live(post))._status).toBe('published')
   })
 
   test("a writer's bulk update and delete with a broad where leave other writers' posts alone", async () => {
@@ -318,5 +340,60 @@ describe('reading', () => {
     await create(other)
     const res = await payload.find({ collection: 'posts', overrideAccess: false, user: editor })
     expect(res.totalDocs).toBe(2)
+  })
+})
+
+describe('publish permission (what the admin and the schedule handler check)', () => {
+  const asUser = (user: User) => createLocalReq({ user: { ...user, collection: 'users' } as never }, payload)
+  const canPublish = async (user: User, post: Post) =>
+    (
+      await docAccessOperation({
+        id: post.id,
+        collection: payload.collections.posts,
+        data: { _status: 'published' },
+        req: await asUser(user),
+      })
+    ).update
+  const canSave = async (user: User, post: Post) =>
+    (
+      await docAccessOperation({
+        id: post.id,
+        collection: payload.collections.posts,
+        data: { _status: 'draft' },
+        req: await asUser(user),
+      })
+    ).update
+  const schedule = async (user: User, post: Post, extra: Record<string, unknown> = {}) =>
+    schedulePublishHandler({
+      type: 'publish',
+      date: new Date(Date.now() + 60 * 60 * 1000),
+      doc: { relationTo: 'posts', value: post.id },
+      req: await asUser(user),
+      ...extra,
+    } as never)
+  const jobs = async () => (await payload.count({ collection: 'payload-jobs', overrideAccess: true })).totalDocs
+
+  test('a writer has save but not publish permission on their own post; an editor has both', async () => {
+    const post = await create(writer)
+    expect(await canSave(writer, post)).toBeTruthy()
+    expect(await canPublish(writer, post)).toBeFalsy()
+    expect(await canPublish(editor, post)).toBeTruthy()
+  })
+
+  test('a writer cannot schedule a publish of their own post', async () => {
+    const post = await create(writer)
+    await expect(schedule(writer, post)).rejects.toThrow()
+    await expect(schedule(writer, post, { type: 'unpublish' })).rejects.toThrow()
+    expect(await jobs()).toBe(0)
+  })
+
+  test("a writer cannot cancel an editor's scheduled publish of their post", async () => {
+    const post = await create(writer)
+    const res = await schedule(editor, post)
+    expect(res).not.toHaveProperty('error')
+    expect(await jobs()).toBe(1)
+    const { docs } = await payload.find({ collection: 'payload-jobs', overrideAccess: true })
+    await expect(schedule(writer, post, { deleteID: docs[0].id })).rejects.toThrow()
+    expect(await jobs()).toBe(1)
   })
 })

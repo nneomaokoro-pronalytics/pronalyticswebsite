@@ -73,6 +73,40 @@ describe('slugs', () => {
     expect(published.previousSlugs).toEqual(['a'])
   })
 
+  test('a slug renamed in a draft while unpublished is recorded when the post is republished', async () => {
+    const post = await create({ slug: 'a' })
+    await update(post, { _status: 'published' })
+    await update(post, { _status: 'draft' })
+    // An admin autosave: a draft save, so only the version changes and the main row still says `a`.
+    await payload.update({ collection: 'posts', id: post.id, user: editor, draft: true, data: { slug: 'b' } })
+    const republished = await update(post, { _status: 'published' })
+    expect(republished.slug).toBe('b')
+    expect(republished.previousSlugs).toEqual(['a'])
+  })
+
+  test('a slug renamed with a direct save while unpublished is recorded', async () => {
+    const post = await create({ slug: 'a' })
+    await update(post, { _status: 'published' })
+    await update(post, { _status: 'draft' })
+    // Not a draft save: the main row's slug changes to `b` while the post is offline.
+    const renamed = await update(post, { slug: 'b' })
+    expect(renamed.previousSlugs).toEqual(['a'])
+    const republished = await update(post, { _status: 'published' })
+    expect(republished.slug).toBe('b')
+    expect(republished.previousSlugs).toEqual(['a'])
+  })
+
+  test('draft autosaves of a live post do not pile up intermediate slugs', async () => {
+    const post = await create({ slug: 'a' })
+    await update(post, { _status: 'published' })
+    for (const slug of ['n', 'ne', 'new']) {
+      await payload.update({ collection: 'posts', id: post.id, user: editor, draft: true, data: { slug } })
+    }
+    const published = await update(post, { _status: 'published' })
+    expect(published.slug).toBe('new')
+    expect(published.previousSlugs).toEqual(['a'])
+  })
+
   test('renaming a never-published post records nothing', async () => {
     const post = await create({ slug: 'a' })
     const renamed = await update(post, { slug: 'b' })

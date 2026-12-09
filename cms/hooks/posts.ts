@@ -25,6 +25,10 @@ const resultingStatus = (data: Partial<Post>, originalDoc: Partial<Post> | undef
  * beforeOperation. A writer's updates always save as drafts: on a published post the edit becomes a pending draft
  * version and the live post is untouched, and a writer can never unpublish by saving `_status: 'draft'` without
  * the draft flag. A writer may restore a version only as a draft.
+ *
+ * The locale publish flags are dropped for writers too. Without localization, `unpublishAllLocales` (which REST
+ * passes through from the query string) makes Payload overwrite the latest version in place, so a writer could
+ * replace the published snapshot in the version history with their draft.
  */
 export const writersSaveDrafts: CollectionBeforeOperationHook = ({ args, operation, req }) => {
   if (operation === 'restoreVersion') {
@@ -32,7 +36,12 @@ export const writersSaveDrafts: CollectionBeforeOperationHook = ({ args, operati
     // Payload only forces a draft restore's status after the hooks run; say so up front, for guardPublish.
     req.context.restoringAsDraft = Boolean(args.draft)
   }
-  if (operation === 'update' && isWriter(req)) return { ...args, draft: true }
+  if ((operation === 'create' || operation === 'update') && isWriter(req)) {
+    const stripped: Record<string, unknown> = { ...args }
+    for (const flag of ['publishAllLocales', 'unpublishAllLocales', 'publishSpecificLocale']) delete stripped[flag]
+    if (operation === 'update') stripped.draft = true
+    return stripped as typeof args
+  }
   return args
 }
 
@@ -70,23 +79,23 @@ export const stampPublishedAt: CollectionBeforeChangeHook<Post> = ({ data, origi
 }
 
 /**
- * beforeChange. When a save that goes live changes the slug of a post that is live, the old slug joins
- * `previousSlugs` (for the 301), and the new slug leaves it. "Live" is read from the main table rather than from
- * `originalDoc`, because `originalDoc` is the latest version, which may be a draft sitting over the live post.
+ * beforeChange. Once a post has ever been published (its main row has `publishedAt`), every update recomputes
+ * `previousSlugs` from the main row: the main row's list plus its current slug, without duplicates and without the
+ * new slug. The main row is what the public has seen; `originalDoc` is the latest version, which may be a draft.
+ * So a draft save stores the would-be list in its version, and the publish recomputes it; renames made while the
+ * post is offline, by draft or by direct save, are still recorded, and draft autosaves don't pile up slugs.
  */
 export const trackSlugChange: CollectionBeforeChangeHook<Post> = async ({ data, originalDoc, operation, req }) => {
   if (operation !== 'update' || !originalDoc?.id) return data
-  if (resultingStatus(data, originalDoc) !== 'published') return data
-  const live = await req.payload.db.findOne<Post>({
+  const main = await req.payload.db.findOne<Post>({
     collection: 'posts',
     where: { id: { equals: originalDoc.id } },
     req,
   })
-  const oldSlug = live?._status === 'published' ? live.slug : undefined
+  if (!main?.publishedAt) return data
   const newSlug = data.slug ?? originalDoc.slug
-  if (!oldSlug || !newSlug || oldSlug === newSlug) return data
-  const known = [...(live?.previousSlugs ?? []), ...(originalDoc.previousSlugs ?? []), oldSlug]
-  data.previousSlugs = [...new Set(known)].filter((s) => s !== newSlug)
+  const known = [...(main.previousSlugs ?? []), main.slug]
+  data.previousSlugs = [...new Set(known)].filter((s) => s && s !== newSlug)
   return data
 }
 

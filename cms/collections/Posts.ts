@@ -47,10 +47,12 @@ const readPostVersions: Access = ({ req }) => {
   return false
 }
 
-const updatePosts: Access = ({ req }) => {
+// Payload asks this with `data: { _status: 'published' }` to decide publish permission: the admin's Publish and
+// Schedule controls and the schedule-publish handler (queue or cancel a schedule) all rely on the answer.
+const updatePosts: Access = ({ req, data }) => {
   if (hasRole(req.user, 'editor', 'admin')) return true
-  if (req.user) return { createdBy: { equals: req.user.id } }
-  return false
+  if (!req.user || data?._status === 'published') return false
+  return { createdBy: { equals: req.user.id } }
 }
 
 // A writer may delete their own post only if it has never been published.

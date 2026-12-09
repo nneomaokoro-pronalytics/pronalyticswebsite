@@ -70,6 +70,22 @@ describe('categories', () => {
     expect((await payload.count({ collection: 'categories' })).totalDocs).toBe(1)
   })
 
+  test("deleting a category used only by a post's draft version rejects", async () => {
+    const editor = await makeUser(payload, 'editor')
+    const used = await makeCategory(payload, 'Alpha')
+    const other = await makeCategory(payload, 'Beta')
+    const post = await payload.create({ collection: 'posts', overrideAccess: true, data: postData(other) })
+    // A draft save writes only the version, so the main row still points at Beta.
+    await payload.update({ collection: 'posts', id: post.id, draft: true, data: { category: used.id } })
+    const attempt = payload.delete({ collection: 'categories', id: used.id, overrideAccess: false, user: editor })
+    await expect(attempt).rejects.toThrow('This category is used by 1 posts. Move them first.')
+    // Beta: the first post's main row, and a second post's main row and latest version (counted once).
+    await payload.create({ collection: 'posts', overrideAccess: true, data: postData(other, { title: 'Second' }) })
+    await expect(
+      payload.delete({ collection: 'categories', id: other.id, overrideAccess: false, user: editor }),
+    ).rejects.toThrow('This category is used by 2 posts. Move them first.')
+  })
+
   test('an unused category can be deleted', async () => {
     const editor = await makeUser(payload, 'editor')
     const category = await makeCategory(payload, 'Alpha')

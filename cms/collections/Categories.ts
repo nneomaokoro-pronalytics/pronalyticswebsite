@@ -17,16 +17,29 @@ export const Categories: CollectionConfig = {
   hooks: {
     beforeDelete: [
       async ({ req, id }) => {
-        // The posts collection arrives in a later task; until then nothing can reference a category.
-        if (!req.payload.collections['posts' as never]) return
-        const { totalDocs } = await req.payload.count({
-          collection: 'posts' as never,
+        // Count both the main rows and the latest versions: admin saves are draft saves, which only write the
+        // version, so a post's category may exist nowhere else. A post counted in both is one post.
+        const posts = new Set<number | string>()
+        const { docs } = await req.payload.find({
+          collection: 'posts',
           where: { category: { equals: id } },
-          req,
+          pagination: false,
+          depth: 0,
           overrideAccess: true,
+          req,
         })
-        if (totalDocs > 0) {
-          throw new APIError(`This category is used by ${totalDocs} posts. Move them first.`, 409)
+        for (const doc of docs) posts.add(doc.id)
+        const versions = await req.payload.findVersions({
+          collection: 'posts',
+          where: { and: [{ 'version.category': { equals: id } }, { latest: { equals: true } }] },
+          pagination: false,
+          depth: 0,
+          overrideAccess: true,
+          req,
+        })
+        for (const { parent } of versions.docs) posts.add(parent)
+        if (posts.size > 0) {
+          throw new APIError(`This category is used by ${posts.size} posts. Move them first.`, 409)
         }
       },
     ],
