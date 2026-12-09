@@ -149,7 +149,7 @@ h1,h2,h3{color:var(--ink);font-weight:500;letter-spacing:-.06em}
 .pager .count{font-size:.9375rem;color:var(--muted)}
 .pager .count b{color:var(--ink);font-weight:600}
 .pages{display:flex;align-items:center;gap:6px}
-.pages a,.pages span{display:grid;place-items:center;min-width:40px;height:40px;padding:0 10px;border-radius:10px;font-size:.875rem;font-weight:500;color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
+.pages a,.pages span{display:grid;place-items:center;min-width:40px;height:40px;padding:0 10px;border-radius:999px;font-size:.875rem;font-weight:500;color:var(--ink);text-decoration:none;font-variant-numeric:tabular-nums}
 .pages a:hover{background:var(--stone)}
 .pages a[aria-current]{background:var(--ink);color:#fff}
 .pages .arrow{border:1px solid var(--rule)}
