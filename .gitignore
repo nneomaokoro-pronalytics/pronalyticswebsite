@@ -4,3 +4,9 @@ node_modules
 next-env.d.ts
 *.tsbuildinfo
 .vercel
+
+# Payload: local uploads and secrets
+/media
+.env
+.env.*
+!.env.example

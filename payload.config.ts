@@ -1,0 +1,30 @@
+import { postgresAdapter } from '@payloadcms/db-postgres'
+import { lexicalEditor } from '@payloadcms/richtext-lexical'
+import path from 'path'
+import { buildConfig } from 'payload'
+import sharp from 'sharp'
+import { fileURLToPath } from 'url'
+
+import { Media } from './cms/collections/Media'
+import { Users } from './cms/collections/Users'
+
+const dirname = path.dirname(fileURLToPath(import.meta.url))
+
+export default buildConfig({
+  admin: {
+    user: Users.slug,
+    importMap: { baseDir: dirname },
+  },
+  collections: [Users, Media],
+  editor: lexicalEditor(),
+  secret: process.env.PAYLOAD_SECRET || '',
+  serverURL: process.env.NEXT_PUBLIC_SERVER_URL,
+  db: postgresAdapter({
+    pool: { connectionString: process.env.DATABASE_URL },
+    // Dev and tests sync the schema directly; production runs the committed migrations.
+    push: process.env.NODE_ENV !== 'production',
+    migrationDir: 'migrations',
+  }),
+  typescript: { outputFile: path.resolve(dirname, 'payload-types.ts') },
+  sharp,
+})

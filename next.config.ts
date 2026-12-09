@@ -1,12 +1,14 @@
+import { withPayload } from '@payloadcms/next/withPayload'
 import type { NextConfig } from 'next'
 
 // Old static URLs keep working: /about.html -> /about, /index.html -> /
 const pages = ['about', 'taxanchor360', 'tax-intelligence', 'contact', 'events']
 
 const config: NextConfig = {
+  output: 'standalone',
   // The page scripts set up animations once, by hand; StrictMode's double run in dev would set them up twice.
   reactStrictMode: false,
-  // Several root layouts (site, landing, later Payload) need one app-wide 404 for unmatched URLs.
+  // Several root layouts (site, landing, Payload) need one app-wide 404 for unmatched URLs.
   experimental: { globalNotFound: true },
   async redirects() {
     return [
@@ -23,4 +25,4 @@ const config: NextConfig = {
   },
 }
 
-export default config
+export default withPayload(config)
