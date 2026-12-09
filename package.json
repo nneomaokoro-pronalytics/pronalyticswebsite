@@ -13,7 +13,8 @@
     "migrate": "payload migrate",
     "generate:types": "payload generate:types",
     "generate:importmap": "payload generate:importmap",
-    "test": "vitest run"
+    "test": "vitest run",
+    "cms:create-admin": "payload run scripts/create-admin.ts"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.95.0",

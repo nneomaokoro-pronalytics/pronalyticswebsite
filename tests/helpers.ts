@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto'
 import { getPayload, type CollectionSlug, type Payload } from 'payload'
 
 import config from '@payload-config'
+import type { Role } from '@/cms/access/roles'
 import type { User } from '@/payload-types'
 
 export const TEST_PASSWORD = 'correct-horse-battery'
@@ -37,24 +38,19 @@ export async function resetDb(payload: Payload): Promise<void> {
   }
 }
 
-type Role = 'writer' | 'editor' | 'admin'
-
-// Creates an active user with TEST_PASSWORD. Fields the users collection doesn't have yet (role and active
-// arrive in Task 3) are left out.
+// Creates an active user with TEST_PASSWORD.
 export async function makeUser(payload: Payload, role: Role, email?: string): Promise<User> {
-  const fieldNames = new Set(payload.collections.users.config.flattenedFields.map((f) => f.name))
-  const wanted: Record<string, unknown> = { name: `Test ${role}`, role, active: true }
-  const extra = Object.fromEntries(Object.entries(wanted).filter(([k]) => fieldNames.has(k)))
-
   return payload.create({
     collection: 'users',
     data: {
-      ...extra,
+      name: `Test ${role}`,
+      role,
+      active: true,
       email: email ?? `${role}-${randomUUID().slice(0, 8)}@pronalytics.ng`,
       password: TEST_PASSWORD,
     },
     overrideAccess: true,
-    // The users hook (Task 3) only lets anonymous Local API creates through with this flag.
+    // The users beforeOperation hook only lets anonymous Local API creates through with this flag.
     context: { bootstrap: true },
   })
 }

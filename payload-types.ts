@@ -123,7 +123,13 @@ export interface UserAuthOperations {
  */
 export interface User {
   id: number;
-  name?: string | null;
+  name: string;
+  role?: ('writer' | 'editor' | 'admin') | null;
+  /**
+   * Unchecking this ends the user’s sessions and stops them logging in.
+   */
+  active?: boolean | null;
+  hasLoggedIn?: boolean | null;
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -243,6 +249,9 @@ export interface PayloadMigration {
  */
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
+  role?: T;
+  active?: T;
+  hasLoggedIn?: T;
   updatedAt?: T;
   createdAt?: T;
   email?: T;

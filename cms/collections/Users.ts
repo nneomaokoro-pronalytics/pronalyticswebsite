@@ -1,9 +1,201 @@
-import type { CollectionConfig } from 'payload'
+import {
+  Forbidden,
+  UnauthorizedError,
+  ValidationError,
+  type Access,
+  type CollectionAfterChangeHook,
+  type CollectionAfterLoginHook,
+  type CollectionAfterOperationHook,
+  type CollectionBeforeLoginHook,
+  type CollectionBeforeOperationHook,
+  type CollectionBeforeValidateHook,
+  type CollectionConfig,
+} from 'payload'
 
-// Minimal for now: Task 3 adds roles, auth settings and access control.
+import { hasRole, isAdmin } from '@/cms/access/roles'
+import { accessLinkEndpoint } from '@/cms/endpoints/accessLink'
+import type { User } from '@/payload-types'
+
+export const EMAIL_DOMAIN = '@pronalytics.ng'
+export const MIN_PASSWORD_LENGTH = 12
+
+function passwordError(password: unknown): ValidationError | null {
+  if (typeof password !== 'string' || password.length >= MIN_PASSWORD_LENGTH) return null
+  return new ValidationError({
+    collection: 'users',
+    // Payload's error toast names the field by its label, so the label carries the rule.
+    errors: [
+      {
+        path: 'password',
+        label: `Password (at least ${MIN_PASSWORD_LENGTH} characters)`,
+        message: `Use a password of at least ${MIN_PASSWORD_LENGTH} characters.`,
+      },
+    ],
+  })
+}
+
+// Admins see and edit everyone; everyone else only themselves. Anonymous requests get nothing.
+const adminOrSelf: Access = ({ req: { user } }) => {
+  if (hasRole(user, 'admin')) return true
+  return user ? { id: { equals: user.id } } : false
+}
+
+// Company addresses only, and passwords of at least 12 characters wherever one is set (create, or a
+// password change through update). Password resets are checked in `guardOperations`, because resetPassword
+// hands this hook the stored user rather than the new password.
+const validateEmailAndPassword: CollectionBeforeValidateHook<User> = ({ data }) => {
+  if (typeof data?.email === 'string' && !data.email.trim().toLowerCase().endsWith(EMAIL_DOMAIN)) {
+    throw new ValidationError({
+      collection: 'users',
+      errors: [
+        {
+          path: 'email',
+          label: `Email (must end in ${EMAIL_DOMAIN})`,
+          message: `Use a company email address ending in ${EMAIL_DOMAIN}.`,
+        },
+      ],
+    })
+  }
+  const error = passwordError((data as { password?: unknown } | undefined)?.password)
+  if (error) throw error
+  return data
+}
+
+// Closes the ways in that don't go through an admin:
+// - forgotPassword runs only for issueAccessLink (cms/endpoints/accessLink.ts), the one caller that sets
+//   `context.accessLink`. The public /api/users/forgot-password endpoint and the admin's "forgot password"
+//   page are refused.
+// - create needs a logged-in user (collection access then requires an admin), or `context.bootstrap`, which
+//   only server-side code can set (createAdmin, the test helpers, the demo seed). This blocks
+//   /api/users/first-register and the create-first-user screen.
+const guardOperations: CollectionBeforeOperationHook = ({ args, operation, req }) => {
+  if (operation === 'forgotPassword' && req.context?.accessLink !== true) throw new Forbidden(req.t)
+  if (operation === 'create' && !req.user && req.context?.bootstrap !== true) throw new Forbidden(req.t)
+  if (operation === 'resetPassword') {
+    const error = passwordError((args as { data?: { password?: unknown } }).data?.password)
+    if (error) throw error
+  }
+  return args
+}
+
+// Payload makes a used reset token unusable by moving its expiry to "now". Clear the token outright as well,
+// so a used link can never match again.
+const clearUsedResetToken: CollectionAfterOperationHook = async ({ operation, req, result }) => {
+  if (operation !== 'resetPassword') return result
+  const id = (result as { user?: { id?: number | string } } | undefined)?.user?.id
+  if (id !== undefined) {
+    await req.payload.db.updateOne({
+      collection: 'users',
+      id,
+      data: { resetPasswordToken: null, resetPasswordExpiration: null },
+      req,
+      returning: false,
+    })
+  }
+  return result
+}
+
+const rejectInactive: CollectionBeforeLoginHook<User> = ({ req, user }) => {
+  if (user.active === false) throw new UnauthorizedError(req.t)
+  return user
+}
+
+// Logging in (including through an invite link) turns later links for this user into reset links.
+const markLoggedIn: CollectionAfterLoginHook<User> = async ({ req, user }) => {
+  if (user.hasLoggedIn) return user
+  await req.payload.db.updateOne({
+    collection: 'users',
+    id: user.id,
+    data: { hasLoggedIn: true },
+    req,
+    returning: false,
+  })
+  return { ...user, hasLoggedIn: true }
+}
+
+// Deactivating a user ends every session they have, so they are logged out at their next request.
+const endSessionsOnDeactivate: CollectionAfterChangeHook<User> = async ({ doc, operation, previousDoc, req }) => {
+  if (operation !== 'update' || doc.active !== false || previousDoc?.active === false) return doc
+  await req.payload.db.updateOne({
+    collection: 'users',
+    id: doc.id,
+    data: { sessions: [] },
+    req,
+    returning: false,
+  })
+  return { ...doc, sessions: [] }
+}
+
 export const Users: CollectionConfig = {
   slug: 'users',
-  admin: { useAsTitle: 'email' },
-  auth: true,
-  fields: [{ name: 'name', type: 'text' }],
+  admin: {
+    useAsTitle: 'name',
+    defaultColumns: ['name', 'email', 'role', 'active'],
+  },
+  auth: {
+    maxLoginAttempts: 5,
+    lockTime: 15 * 60 * 1000,
+    tokenExpiration: 8 * 60 * 60,
+    forgotPassword: { expiration: 48 * 60 * 60 * 1000 },
+    useSessions: true,
+    cookies: { secure: process.env.NODE_ENV === 'production', sameSite: 'Lax' },
+  },
+  access: {
+    create: isAdmin,
+    delete: isAdmin,
+    read: adminOrSelf,
+    update: adminOrSelf,
+    unlock: isAdmin,
+  },
+  endpoints: [accessLinkEndpoint],
+  hooks: {
+    beforeOperation: [guardOperations],
+    beforeValidate: [validateEmailAndPassword],
+    beforeLogin: [rejectInactive],
+    afterLogin: [markLoggedIn],
+    afterChange: [endSessionsOnDeactivate],
+    afterOperation: [clearUsedResetToken],
+  },
+  fields: [
+    { name: 'name', type: 'text', required: true },
+    {
+      name: 'role',
+      type: 'select',
+      defaultValue: 'writer',
+      saveToJWT: true,
+      options: [
+        { label: 'Writer', value: 'writer' },
+        { label: 'Editor', value: 'editor' },
+        { label: 'Admin', value: 'admin' },
+      ],
+      access: { update: isAdmin },
+      admin: { position: 'sidebar' },
+    },
+    {
+      name: 'active',
+      type: 'checkbox',
+      defaultValue: true,
+      access: { update: isAdmin },
+      admin: {
+        position: 'sidebar',
+        description: 'Unchecking this ends the user’s sessions and stops them logging in.',
+      },
+    },
+    {
+      // Set by the afterLogin hook; decides whether the sidebar button offers an invite or a reset link.
+      name: 'hasLoggedIn',
+      type: 'checkbox',
+      defaultValue: false,
+      access: { create: () => false, update: () => false },
+      admin: { hidden: true },
+    },
+    {
+      name: 'accessLink',
+      type: 'ui',
+      admin: {
+        position: 'sidebar',
+        components: { Field: '/cms/admin/AccessLinkButton#AccessLinkButton' },
+      },
+    },
+  ],
 }
