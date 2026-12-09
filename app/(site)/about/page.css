@@ -1,13 +1,5 @@
-:root{
-  --ink:#0F2744; --ink-2:#051F38; --text:#1C2838; --muted:#5E6B7C; --faint:#8A96A6;
-  --paper:#FFFFFF; --stone:#F3F5F8; --mist:#EAF1FA; --sky:#DDEBFA; --rule:#E2E8F0;
-  --on-ink:#C9D3E0; --on-ink-2:#8FA0B7; --blue:#4082D2; --blue-soft:#A9D0F7;
-  --gold:#FFC637; --gold-hi:#FFD35A; --gold-ink:#C98E0B;
-  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
-  --wrap:1240px; --gutter:clamp(16px,4vw,40px); --r:24px;
-  --sec:clamp(64px,7vw,104px);
-  --ease:cubic-bezier(.2,.75,.15,1);
-}
+/* Design tokens live in app/globals.css. */
+:root{--sec:clamp(64px,7vw,104px);}
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;scroll-padding-top:90px}
 html,body{overflow-x:clip}

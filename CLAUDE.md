@@ -40,7 +40,7 @@ Each page folder has four files:
 ### Shared pieces
 
 - `components/nav.ts` is the single source of navigation: header menus, mobile menu and footer columns all read `NAV`, and `FEATURE` holds the card on the right of each dropdown. `pageKey()` maps a pathname to a nav key for the `aria-current` and `is-current` state. Some nav entries point to routes that don't exist yet (`/aml`, `/kyc`, `/audit`, `/capacity-building`, `/supply-chain-finance`).
-- `app/globals.css` holds the shared design tokens (`--px-ink`, `--px-gold`, `--px-ease` and so on) and the header and footer styles. Shared classes use the `px-` prefix.
+- `app/globals.css` holds the site's one set of design tokens (`--ink`, `--stone`, `--rule`, `--gold`, `--ease`, `--r` and so on) and the header and footer styles. Every page and the landing page read these tokens; don't redefine them in a page's CSS. The exception is `--sec` (section spacing), which each page sets in a `:root` block at the top of its own CSS: there's deliberately no default in `globals.css`, because it's imported after the page CSS and would win. Shared classes use the `px-` prefix.
 - `components/Header.tsx` reproduces the static site's markup exactly, because `site-script.js` relies on its class names and `data-menu`/`data-panel` attributes.
 - `types/css-vars.d.ts` allows CSS custom properties in inline `style` props (`style={{ '--d': '.2s' }}`).
 - Fonts: Inter, loaded from Google Fonts in `app/layout.tsx`. `metadataBase` is `https://pronalytics.ng`.
