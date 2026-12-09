@@ -1,0 +1,85 @@
+# DigitalOcean App Platform spec for the Pronalytics site and its blog CMS.
+# Create with: doctl apps create --spec .do/app.yaml   (update with: doctl apps update <app-id> --spec .do/app.yaml)
+# Secrets are run-time only (the build reads none of them). Secret values are never kept here: set each one in the App Platform console after the app exists.
+name: pronalytics-web
+
+# Must be the same region as the Droplet that hosts Postgres (the VPC is regional). ATL is not supported for VPC egress.
+# Placeholder: replace with the Droplet's region slug (for example fra1, lon1, nyc3).
+region: REGION_SLUG
+
+# The Droplet's VPC, so the app reaches Postgres over the private network. Replace with the VPC UUID
+# (doctl vpcs list) before creating the app.
+vpc:
+  id: ${VPC_ID}
+
+services:
+  - name: web
+    dockerfile_path: Dockerfile
+    source_dir: /
+    github:
+      repo: OWNER/REPO # placeholder: the GitHub repository
+      # Placeholder: the branch that deploys to production. Open item: the repo's PR base is `staging`; confirm
+      # whether production deploys from `staging` or from a `main`.
+      branch: PRODUCTION_BRANCH
+      deploy_on_push: true
+    http_port: 8080
+    instance_size_slug: apps-s-1vcpu-1gb
+    instance_count: 1 # keep at 1: the scheduled-jobs pinger runs in every instance (see JOBS_RUNNER in the runbook)
+    health_check:
+      http_path: /
+    envs:
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        type: SECRET
+      - key: PAYLOAD_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: PREVIEW_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: CRON_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: R2_BUCKET
+        scope: RUN_TIME
+        type: SECRET
+      - key: R2_ENDPOINT
+        scope: RUN_TIME
+        type: SECRET
+      - key: R2_ACCESS_KEY_ID
+        scope: RUN_TIME
+        type: SECRET
+      - key: R2_SECRET_ACCESS_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: R2_PUBLIC_URL
+        scope: RUN_TIME
+        type: SECRET
+      # Not secret: the site's public origin. Next inlines NEXT_PUBLIC_* values at build time, so it must be
+      # available to the build as well as to the running service.
+      - key: NEXT_PUBLIC_SERVER_URL
+        scope: RUN_AND_BUILD_TIME
+        value: https://pronalytics.ng
+
+jobs:
+  # Applies pending database migrations before each new version starts receiving traffic.
+  - name: migrate
+    kind: PRE_DEPLOY
+    dockerfile_path: Dockerfile
+    source_dir: /
+    github:
+      repo: OWNER/REPO # same repository and branch as the service
+      branch: PRODUCTION_BRANCH
+    instance_size_slug: apps-s-1vcpu-1gb
+    instance_count: 1
+    run_command: npx payload migrate
+    envs:
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        type: SECRET
+      - key: PAYLOAD_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: NEXT_PUBLIC_SERVER_URL
+        scope: RUN_TIME
+        value: https://pronalytics.ng
