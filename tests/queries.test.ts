@@ -21,6 +21,7 @@ import {
   findPostByPreviousSlug,
   getPostBySlug,
   getPostList,
+  getPreviewPost,
   getTagBySlug,
 } from '@/cms/queries'
 
@@ -245,6 +246,53 @@ describe('single post and tags', () => {
     })
     expect((await _getPostBySlug('post-1'))?.title).toBe('Post 1')
     expect((await _getPostBySlug('post-1', { draft: true }))?.title).toBe('Edited draft')
+  })
+
+  test('getPreviewPost: editors see any draft, writers only their own, and others get the published version', async () => {
+    unstable_cache.mockClear()
+    const writer = await makeUser(payload, 'writer')
+    const other = await makeUser(payload, 'writer')
+    const editor = await makeUser(payload, 'editor')
+    // A writer's unpublished post, and a live post of theirs with a pending draft edit.
+    await payload.create({
+      collection: 'posts',
+      user: writer,
+      overrideAccess: true,
+      data: postData(category, { title: 'Unpublished', slug: 'unpublished' }),
+    })
+    // Writers can't publish: an editor publishes the writer's post.
+    const live = await payload.create({
+      collection: 'posts',
+      user: writer,
+      overrideAccess: true,
+      data: postData(category, { title: 'Live', slug: 'live' }),
+    })
+    await payload.update({
+      collection: 'posts',
+      id: live.id,
+      user: editor,
+      overrideAccess: true,
+      data: { _status: 'published' },
+    })
+    await payload.update({
+      collection: 'posts',
+      id: live.id,
+      user: writer,
+      overrideAccess: true,
+      draft: true,
+      data: { title: 'Live, edited' },
+    })
+
+    expect((await getPreviewPost('unpublished', writer))?.title).toBe('Unpublished')
+    expect((await getPreviewPost('live', writer))?.title).toBe('Live, edited')
+    expect((await getPreviewPost('unpublished', editor))?.title).toBe('Unpublished')
+    expect((await getPreviewPost('live', editor))?.title).toBe('Live, edited')
+    // Another writer: nothing for the unpublished post, the published version of the live one.
+    expect(await getPreviewPost('unpublished', other)).toBeNull()
+    expect((await getPreviewPost('live', other))?.title).toBe('Live')
+    expect(await getPreviewPost('Bad Slug', editor)).toBeNull()
+    // The preview read never goes through the cache.
+    expect(unstable_cache).not.toHaveBeenCalled()
   })
 
   test('findPostByPreviousSlug returns the current slug', async () => {

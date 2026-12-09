@@ -2,8 +2,9 @@ import { unstable_cache } from 'next/cache'
 import { getPayload, type Where } from 'payload'
 
 import config from '@payload-config'
-import type { Category, Media, Post, Tag } from '@/payload-types'
+import type { Category, Media, Post, Tag, User } from '@/payload-types'
 
+import { hasRole } from './access/roles'
 import { buildSearchWhere } from './search'
 
 // The public site reads the main `posts` row, which holds the live state: draft saves (every writer save and every
@@ -249,6 +250,21 @@ export function getPostBySlug(slug: string, opts: { draft?: boolean } = {}): Pro
   if (opts.draft) return _getPostBySlug(slug, opts)
   if (!SLUG.test(slug)) return Promise.resolve(null)
   return unstable_cache(() => _getPostBySlug(slug), ['post-by-slug', slug], cacheOptions(['posts', `post:${slug}`]))()
+}
+
+/**
+ * What a logged-in CMS user sees when previewing `slug`: the latest draft if they may read it (editors and admins
+ * any, writers only their own posts), otherwise just the published version, which anyone may read. A writer
+ * previewing someone else's post therefore never sees that post's unpublished changes. Never cached.
+ */
+export async function getPreviewPost(slug: string, user: User): Promise<Post | null> {
+  if (!SLUG.test(slug)) return null
+  const draft = await _getPostBySlug(slug, { draft: true })
+  if (draft) {
+    const author = typeof draft.createdBy === 'object' ? draft.createdBy?.id : draft.createdBy
+    if (hasRole(user, 'editor', 'admin') || (author != null && author === user.id)) return draft
+  }
+  return _getPostBySlug(slug)
 }
 
 export const findPostByPreviousSlug = (slug: string) =>

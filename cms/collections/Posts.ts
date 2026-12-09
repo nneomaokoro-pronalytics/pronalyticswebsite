@@ -81,6 +81,11 @@ export const Posts: CollectionConfig = {
   admin: {
     useAsTitle: 'title',
     defaultColumns: ['title', 'category', 'reviewStatus', '_status', 'publishedAt'],
+    // The Preview button: the route checks the CMS session, turns on draft mode and opens the article.
+    preview: (doc) =>
+      typeof doc.slug === 'string' && doc.slug
+        ? `${process.env.NEXT_PUBLIC_SERVER_URL ?? ''}/api/preview?slug=${encodeURIComponent(doc.slug)}`
+        : null,
   },
   access: {
     read: readPosts,
