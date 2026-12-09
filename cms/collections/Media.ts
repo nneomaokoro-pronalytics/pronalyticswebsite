@@ -1,6 +1,7 @@
 import type { Access, CollectionConfig } from 'payload'
 
 import { hasRole, isLoggedIn } from '../access/roles'
+import { revalidateMediaHook } from '../revalidate'
 
 const webp = { format: 'webp', options: { quality: 80 } } as const
 
@@ -33,6 +34,8 @@ export const Media: CollectionConfig = {
     },
   ],
   hooks: {
+    afterChange: [revalidateMediaHook],
+    afterDelete: [revalidateMediaHook],
     beforeChange: [
       ({ data, operation, req }) => {
         if (operation === 'create' && req.user) data.createdBy = req.user.id

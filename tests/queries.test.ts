@@ -4,9 +4,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 
 import type { Category, Post } from '@/payload-types'
 
-import { getTestPayload, makeCategory, postData, resetDb } from './helpers'
+import { getTestPayload, makeCategory, makeUser, postData, resetDb } from './helpers'
 
-vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache: (fn: unknown) => fn }))
+const { unstable_cache } = vi.hoisted(() => ({ unstable_cache: vi.fn((fn: unknown) => fn) }))
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn(), revalidatePath: vi.fn(), unstable_cache }))
 
 import {
   _findPostByPreviousSlug,
@@ -17,6 +18,10 @@ import {
   _getPostList,
   _getRelatedPosts,
   _getTagBySlug,
+  findPostByPreviousSlug,
+  getPostBySlug,
+  getPostList,
+  getTagBySlug,
 } from '@/cms/queries'
 
 let payload: Payload
@@ -76,6 +81,7 @@ describe('getPostList', () => {
     expect(one.docs.map((d) => d.slug)).not.toContain('post-1')
     expect(one.docs[0].slug).toBe('post-2')
     expect(one.totalPages).toBe(2)
+    expect(one.totalDocs).toBe(14)
     const two = await _getPostList({ page: 2 })
     expect(two.featured).toBeNull()
     expect(two.docs.map((d) => d.slug)).toEqual(['post-14'])
@@ -100,6 +106,15 @@ describe('getPostList', () => {
     const { featured, docs } = await _getPostList({ page: 1 })
     expect(featured?.slug).toBe('post-3')
     expect(docs.map((d) => d.slug)).toEqual(['post-1', 'post-2', 'post-4', 'post-5'])
+  })
+
+  test('a single published post is the lead, counted once', async () => {
+    await seed(1)
+    const list = await _getPostList({ page: 1 })
+    expect(list.featured?.slug).toBe('post-1')
+    expect(list.docs).toEqual([])
+    expect(list.totalDocs).toBe(1)
+    expect(list.totalPages).toBe(1)
   })
 
   test('with no featured post the newest leads', async () => {
@@ -286,5 +301,49 @@ describe('sitemap and feed', () => {
   test('feed is the latest n, newest first', async () => {
     await seed(5)
     expect((await _getLatestForFeed(3)).map((p) => p.slug)).toEqual(['post-1', 'post-2', 'post-3'])
+  })
+})
+
+describe('public post data', () => {
+  test('review notes are left out and authors are reduced to a name', async () => {
+    const author = await makeUser(payload, 'editor')
+    await publish(1, { reviewNotes: 'Private note', createdBy: author.id })
+    const post = (await _getPostBySlug('post-1'))!
+    expect(post).not.toHaveProperty('reviewNotes')
+    const created = post.createdBy as unknown as Record<string, unknown>
+    expect(created.name).toBeTruthy()
+    expect(created).not.toHaveProperty('email')
+    expect(created).not.toHaveProperty('role')
+    expect(await _getPostBySlug('post-1', { draft: true })).not.toHaveProperty('reviewNotes')
+  })
+})
+
+describe('cache bounds', () => {
+  beforeEach(() => unstable_cache.mockClear())
+
+  test('a search is never cached; a plain list and an ordinary slug are', async () => {
+    await seed(2)
+    await getPostList({ page: 1, q: 'post' })
+    expect(unstable_cache).not.toHaveBeenCalled()
+    await getPostList({ page: 1 })
+    expect(unstable_cache).toHaveBeenCalledTimes(1)
+    await getPostBySlug('post-1')
+    expect(unstable_cache).toHaveBeenCalledTimes(2)
+  })
+
+  test('far pages and odd filters are not cached', async () => {
+    await getPostList({ page: 1001 })
+    await getPostList({ page: 1, category: 'Not A Slug!' })
+    await getPostList({ page: 1, tag: 'x'.repeat(200) })
+    expect(unstable_cache).not.toHaveBeenCalled()
+  })
+
+  test('a slug that cannot exist returns null without touching the cache', async () => {
+    for (const bad of ['', 'Has Caps', 'a/b', '..', 'x'.repeat(121), "'; drop"]) {
+      expect(await getPostBySlug(bad)).toBeNull()
+      expect(await findPostByPreviousSlug(bad)).toBeNull()
+      expect(await getTagBySlug(bad)).toBeNull()
+    }
+    expect(unstable_cache).not.toHaveBeenCalled()
   })
 })

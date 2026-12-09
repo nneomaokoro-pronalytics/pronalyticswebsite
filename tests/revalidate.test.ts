@@ -1,4 +1,5 @@
 import type { Payload } from 'payload'
+import sharp from 'sharp'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { Category, Post, User } from '@/payload-types'
@@ -82,12 +83,42 @@ describe('post revalidation', () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
-  test('an unpublish revalidates', async () => {
+  test('an unpublish revalidates, and expires at once', async () => {
     const post = await create()
     await update(post, { _status: 'published' })
     revalidateTag.mockClear()
     await update(post, { _status: 'draft' })
     expect(tags()).toEqual(['post:live', 'posts'])
+    expect(revalidateTag).toHaveBeenCalledWith('posts', { expire: 0 })
+    expect(revalidateTag).toHaveBeenCalledWith('post:live', { expire: 0 })
+  })
+
+  test('a publish serves stale while it rebuilds (max)', async () => {
+    const post = await create()
+    await update(post, { _status: 'published' })
+    for (const call of revalidateTag.mock.calls) expect(call[1]).toBe('max')
+  })
+
+  test("the admin's bulk Publish (draft=true with _status published) revalidates", async () => {
+    const post = await create()
+    await payload.update({
+      collection: 'posts',
+      where: { id: { equals: post.id } },
+      data: { _status: 'published' },
+      draft: true,
+      overrideAccess: false,
+      user: editor,
+    })
+    expect(revalidateTag).toHaveBeenCalledWith('posts', 'max')
+  })
+
+  test('a draft flag from an earlier save does not stick to a later delete', async () => {
+    const post = await create()
+    await update(post, { _status: 'published' })
+    await update(post, { title: 'Pending' }, { draft: true })
+    revalidateTag.mockClear()
+    await payload.delete({ collection: 'posts', id: post.id, overrideAccess: true })
+    expect(revalidateTag).toHaveBeenCalled()
   })
 
   test('a slug change on publish revalidates the old and the new slug', async () => {
@@ -110,6 +141,7 @@ describe('post revalidation', () => {
     revalidateTag.mockClear()
     await payload.delete({ collection: 'posts', id: live.id, overrideAccess: true })
     expect(tags()).toEqual(['post:live', 'posts'])
+    expect(revalidateTag).toHaveBeenCalledWith('posts', { expire: 0 })
   })
 
   test('context.disableRevalidate skips everything', async () => {
@@ -130,6 +162,39 @@ describe('post revalidation', () => {
     } finally {
       revalidateTag.mockReset()
     }
+  })
+})
+
+describe('media revalidation', () => {
+  test('editing or deleting an image revalidates the posts that show it', async () => {
+    const png = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#335577' } })
+      .png()
+      .toBuffer()
+    const media = await payload.create({
+      collection: 'media',
+      overrideAccess: true,
+      data: { alt: 'Before' },
+      file: { data: png, mimetype: 'image/png', name: `r-${Date.now()}.png`, size: png.length },
+    })
+    expect(revalidateTag).toHaveBeenCalledWith('posts', 'max')
+    revalidateTag.mockClear()
+    revalidatePath.mockClear()
+    await payload.update({ collection: 'media', id: media.id, data: { alt: 'After' }, overrideAccess: true })
+    expect(tags()).toEqual(['posts'])
+    expect(paths()).toEqual(['/blog'])
+    revalidateTag.mockClear()
+    await payload.delete({ collection: 'media', id: media.id, overrideAccess: true })
+    expect(tags()).toEqual(['posts'])
+    revalidateTag.mockClear()
+    const quiet = await payload.create({
+      collection: 'media',
+      overrideAccess: true,
+      context: { disableRevalidate: true },
+      data: { alt: 'Quiet' },
+      file: { data: png, mimetype: 'image/png', name: `q-${Date.now()}.png`, size: png.length },
+    })
+    expect(revalidateTag).not.toHaveBeenCalled()
+    await payload.delete({ collection: 'media', id: quiet.id, overrideAccess: true })
   })
 })
 

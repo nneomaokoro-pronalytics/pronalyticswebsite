@@ -21,21 +21,31 @@ export function safeRevalidate(req: Pick<PayloadRequest, 'context' | 'payload'>,
   }
 }
 
-const tag = (name: string) => revalidateTag(name, 'max')
+// Publishes and edits serve stale content while the page rebuilds; a takedown must not, so it expires at once.
+const tagWith = (profile: 'max' | { expire: number }) => (name: string) => revalidateTag(name, profile)
 
 /**
  * beforeOperation. Notes whether this save is a draft save, which writes only the versions table and so changes
  * nothing the public site shows. afterChange can't tell a draft save of a live post from an unpublish otherwise:
  * both leave `_status: 'draft'` on the returned doc and a published `previousDoc`.
+ *
+ * This mirrors Payload's own rule (operations/utilities/update.js): `draft` alone is not enough, because the admin's
+ * bulk Publish sends `draft=true` with `{ _status: 'published' }`, and that does write the live row. A restore has no
+ * `data`, so `draft` alone decides. A delete clears it, so a flag left by an earlier save on the same request can't hide it.
  */
 export const noteDraftSave: CollectionBeforeOperationHook = ({ args, operation, req }) => {
+  const { draft, data } = args as { draft?: boolean; data?: { _status?: string } }
+  // Reads run inside every save on the same request, so only the operations that write decide the flag.
   if (operation === 'create' || operation === 'update' || operation === 'restoreVersion') {
-    req.context.isDraftSave = Boolean((args as { draft?: boolean }).draft)
+    req.context.isDraftSave = Boolean(draft) && data?._status !== 'published'
+  } else if (operation === 'delete') {
+    req.context.isDraftSave = false
   }
   return args
 }
 
-function revalidatePost(req: PayloadRequest, ...docs: (Partial<Post> | undefined)[]) {
+function revalidatePost(req: PayloadRequest, takedown: boolean, ...docs: (Partial<Post> | undefined)[]) {
+  const tag = tagWith(takedown ? { expire: 0 } : 'max')
   const slugs = new Set<string>()
   for (const doc of docs) {
     if (!doc) continue
@@ -64,14 +74,25 @@ export const revalidatePostHook: CollectionAfterChangeHook<Post> & CollectionAft
 }) => {
   if (req.context.isDraftSave) return doc
   const previousDoc = 'previousDoc' in rest ? (rest.previousDoc as Post | undefined) : undefined
-  if (doc._status === 'published' || previousDoc?._status === 'published') revalidatePost(req, doc, previousDoc)
+  if (doc._status === 'published' || previousDoc?._status === 'published')
+    revalidatePost(req, !('previousDoc' in rest) || doc._status !== 'published', doc, previousDoc)
   return doc
 }
 
 /** Categories and tags show on the blog page's chips, cards and filters. */
 export const revalidateTaxonomyHook: CollectionAfterChangeHook & CollectionAfterDeleteHook = ({ doc, req }) => {
+  const tag = tagWith('max')
   safeRevalidate(req, () => {
     for (const name of ['categories', 'tags', 'posts']) tag(name)
+    revalidatePath('/blog')
+  })
+  return doc
+}
+
+/** Media shows in post covers and body images, which are cached with the post: a deleted or re-captioned image must reach them. */
+export const revalidateMediaHook: CollectionAfterChangeHook & CollectionAfterDeleteHook = ({ doc, req }) => {
+  safeRevalidate(req, () => {
+    revalidateTag('posts', 'max')
     revalidatePath('/blog')
   })
   return doc

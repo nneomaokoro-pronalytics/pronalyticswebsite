@@ -69,6 +69,8 @@ function toSummary(doc: SummarySource): PostSummary | null {
   }
 }
 
+const categoryId = (post: Post) => (typeof post.category === 'object' ? post.category.id : post.category)
+
 const toSummaries = (docs: SummarySource[]) => docs.map(toSummary).filter((s): s is PostSummary => s !== null)
 
 export async function _getPostList(p: ListParams) {
@@ -105,7 +107,8 @@ export async function _getPostList(p: ListParams) {
     docs: toSummaries(result.docs),
     page: result.page ?? p.page,
     totalPages: Math.max(result.totalPages, 1),
-    totalDocs: result.totalDocs,
+    // The lead is not in the grid query's count, but it is one of the posts.
+    totalDocs: result.totalDocs + (lead ? 1 : 0),
     featured: p.page === 1 ? lead : null,
   }
 }
@@ -118,6 +121,9 @@ export async function _getPostBySlug(slug: string, opts: { draft?: boolean } = {
     draft: Boolean(opts.draft),
     depth: 2,
     limit: 1,
+    // Access is overridden, so keep the editors' notes out of the public render, and show only an author's name.
+    select: { reviewNotes: false },
+    populate: { users: { name: true } },
     overrideAccess: true,
   })
   return docs[0] ?? null
@@ -138,7 +144,6 @@ export async function _findPostByPreviousSlug(slug: string): Promise<string | nu
 
 export async function _getRelatedPosts(post: Post, n = 3): Promise<PostSummary[]> {
   const payload = await getPayload({ config })
-  const categoryId = typeof post.category === 'object' ? post.category.id : post.category
   const find = (where: Where[], limit: number) =>
     payload.find({
       collection: 'posts',
@@ -149,7 +154,7 @@ export async function _getRelatedPosts(post: Post, n = 3): Promise<PostSummary[]
       select: SUMMARY_SELECT,
       overrideAccess: true,
     })
-  const same = toSummaries((await find([{ category: { equals: categoryId } }], n)).docs)
+  const same = toSummaries((await find([{ category: { equals: categoryId(post) } }], n)).docs)
   if (same.length >= n) return same
   const taken = same.map((s) => s.id)
   const rest = await find(taken.length ? [{ id: { not_in: taken } }] : [], n - same.length)
@@ -223,25 +228,38 @@ export async function _getLatestForFeed(n = 30): Promise<PostSummary[]> {
 // key, so different filters, pages and slugs never share an entry; the tags are what the revalidation hooks clear.
 const cacheOptions = (tags: string[]) => ({ tags, revalidate: false as const })
 
-export const getPostList = (p: ListParams) =>
-  unstable_cache(
+// Anonymous requests choose these arguments, and every distinct cached call is a permanent entry on disk, so only
+// bounded ones are cached: slugs must look like slugs, `q` is never cached, and pages stop being cached past
+// MAX_CACHED_PAGE. Anything else runs uncached.
+const SLUG = /^[a-z0-9-]{1,120}$/
+const MAX_CACHED_PAGE = 1000
+
+export const getPostList = (p: ListParams) => {
+  const cacheable =
+    !p.q?.trim() && p.page <= MAX_CACHED_PAGE && (!p.category || SLUG.test(p.category)) && (!p.tag || SLUG.test(p.tag))
+  if (!cacheable) return _getPostList(p)
+  return unstable_cache(
     () => _getPostList(p),
-    ['post-list', JSON.stringify([p.category, p.tag, p.q, p.page])],
+    ['post-list', JSON.stringify([p.category, p.tag, p.page])],
     cacheOptions(['posts']),
   )()
+}
 
 export function getPostBySlug(slug: string, opts: { draft?: boolean } = {}): Promise<Post | null> {
   if (opts.draft) return _getPostBySlug(slug, opts)
+  if (!SLUG.test(slug)) return Promise.resolve(null)
   return unstable_cache(() => _getPostBySlug(slug), ['post-by-slug', slug], cacheOptions(['posts', `post:${slug}`]))()
 }
 
 export const findPostByPreviousSlug = (slug: string) =>
-  unstable_cache(() => _findPostByPreviousSlug(slug), ['post-by-previous-slug', slug], cacheOptions(['posts']))()
+  SLUG.test(slug)
+    ? unstable_cache(() => _findPostByPreviousSlug(slug), ['post-by-previous-slug', slug], cacheOptions(['posts']))()
+    : Promise.resolve(null)
 
 export const getRelatedPosts = (post: Post, n = 3) =>
   unstable_cache(
     () => _getRelatedPosts(post, n),
-    ['related-posts', String(post.id), String(n)],
+    ['related-posts', String(post.id), String(categoryId(post)), String(n)],
     cacheOptions(['posts', `post:${post.slug}`]),
   )()
 
@@ -249,7 +267,9 @@ export const getActiveCategories = () =>
   unstable_cache(() => _getActiveCategories(), ['active-categories'], cacheOptions(['posts', 'categories']))()
 
 export const getTagBySlug = (slug: string) =>
-  unstable_cache(() => _getTagBySlug(slug), ['tag-by-slug', slug], cacheOptions(['tags']))()
+  SLUG.test(slug)
+    ? unstable_cache(() => _getTagBySlug(slug), ['tag-by-slug', slug], cacheOptions(['tags']))()
+    : Promise.resolve(null)
 
 export const getAllPublishedForSitemap = () =>
   unstable_cache(() => _getAllPublishedForSitemap(), ['sitemap-posts'], cacheOptions(['posts']))()
