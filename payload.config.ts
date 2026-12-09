@@ -5,7 +5,9 @@ import { buildConfig } from 'payload'
 import sharp from 'sharp'
 import { fileURLToPath } from 'url'
 
+import { Categories } from './cms/collections/Categories'
 import { Media } from './cms/collections/Media'
+import { Tags } from './cms/collections/Tags'
 import { Users } from './cms/collections/Users'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -16,7 +18,7 @@ export default buildConfig({
     user: Users.slug,
     importMap: { baseDir: dirname },
   },
-  collections: [Users, Media],
+  collections: [Users, Media, Categories, Tags],
   editor: lexicalEditor(),
   secret: process.env.PAYLOAD_SECRET || '',
   serverURL,

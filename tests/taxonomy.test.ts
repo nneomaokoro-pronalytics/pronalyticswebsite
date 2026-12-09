@@ -1,0 +1,94 @@
+import type { Payload } from 'payload'
+import { beforeEach, describe, expect, test } from 'vitest'
+
+import { CATEGORY_SEED } from '@/cms/seed/categories'
+import { up as seedCategories } from '@/migrations/20261209_181500_seed_categories'
+
+import { getTestPayload, makeUser, resetDb } from './helpers'
+
+let payload: Payload
+
+beforeEach(async () => {
+  payload = await getTestPayload()
+  await resetDb(payload)
+})
+
+describe('categories', () => {
+  test('a writer cannot create a category', async () => {
+    const writer = await makeUser(payload, 'writer')
+    await expect(
+      payload.create({ collection: 'categories', overrideAccess: false, user: writer, data: seedRow('Alpha') }),
+    ).rejects.toThrow()
+  })
+
+  test('an editor can create a category', async () => {
+    const editor = await makeUser(payload, 'editor')
+    const doc = await payload.create({
+      collection: 'categories',
+      overrideAccess: false,
+      user: editor,
+      // The slug is generated from the name, so the generated type's required slug is left out.
+      data: { ...seedRow('Alpha'), slug: undefined } as never,
+    })
+    expect(doc.slug).toBe('alpha')
+  })
+
+  test('anonymous users can read categories', async () => {
+    await payload.create({ collection: 'categories', overrideAccess: true, data: seedRow('Alpha') })
+    const res = await payload.find({ collection: 'categories', overrideAccess: false })
+    expect(res.totalDocs).toBe(1)
+  })
+
+  test('the seed migration creates the 10 categories in order', async () => {
+    await seedCategories({ payload, req: { payload } as never, db: payload.db } as never)
+    const res = await payload.find({ collection: 'categories', sort: 'order', limit: 20, overrideAccess: true })
+    expect(res.docs.map((c) => c.name)).toEqual([
+      'E-Invoicing',
+      'VAT & Tax',
+      'AML & KYC',
+      'Payroll & HR',
+      'Audit & Compliance',
+      'ERP & Integration',
+      'African Markets',
+      'Industry News',
+      'NRS Updates',
+      'Editorial',
+    ])
+    const by = Object.fromEntries(res.docs.map((c) => [c.name, `${c.theme}/${c.icon}`]))
+    expect(by['E-Invoicing']).toBe('navy/document')
+    expect(by['Editorial']).toBe('gold/pen')
+    expect(res.docs.map((c) => c.slug)).toEqual(CATEGORY_SEED.map((c) => c.slug))
+  })
+
+  // Un-todo in Task 6, once the posts collection exists.
+  test.todo('deleting a category used by a post rejects with 409 and "used by 1 posts"')
+})
+
+describe('tags', () => {
+  test('a writer can create a tag but not update or delete it', async () => {
+    const writer = await makeUser(payload, 'writer')
+    const tag = await payload.create({
+      collection: 'tags',
+      overrideAccess: false,
+      user: writer,
+      data: { name: 'Deadline' } as never,
+    })
+    expect(tag.slug).toBe('deadline')
+    await expect(
+      payload.update({ collection: 'tags', id: tag.id, overrideAccess: false, user: writer, data: { name: 'X' } }),
+    ).rejects.toThrow()
+    await expect(
+      payload.delete({ collection: 'tags', id: tag.id, overrideAccess: false, user: writer }),
+    ).rejects.toThrow()
+  })
+
+  test('anonymous users can read tags', async () => {
+    await payload.create({ collection: 'tags', overrideAccess: true, data: { name: 'Deadline' } as never })
+    const res = await payload.find({ collection: 'tags', overrideAccess: false })
+    expect(res.totalDocs).toBe(1)
+  })
+})
+
+function seedRow(name: string) {
+  return { name, slug: name.toLowerCase(), description: 'd', icon: 'pen' as const, theme: 'gold' as const, order: 1 }
+}
