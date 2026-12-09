@@ -13,6 +13,7 @@ import { formatDate } from '@/cms/format'
 import { ArticleBody } from '@/cms/lexical'
 import { getCmsUser, resolveArticle } from '@/cms/preview'
 import { findPostByPreviousSlug, getRelatedPosts } from '@/cms/queries'
+import { SITE_URL } from '@/cms/site'
 import type { Category, Media, Post, Tag } from '@/payload-types'
 import Runtime from './runtime'
 // The blog list's styles (cards, cover art, newsletter, closing call to action), then the article's own.
@@ -22,9 +23,6 @@ import './page.css'
 import '@/app/globals.css'
 
 type Params = Promise<{ slug: string }>
-
-// Matches metadataBase in components/RootDocument.tsx: share links and JSON-LD use the public address.
-const SITE_URL = 'https://pronalytics.ng'
 
 // One read per request, shared by generateMetadata and the page. resolveArticle decides between draft and
 // published: a draft needs draft mode and a live CMS session, checked here on every render.

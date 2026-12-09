@@ -9,6 +9,7 @@ import PostCard from '@/components/blog/PostCard'
 import { formatDate } from '@/cms/format'
 import { getActiveCategories, getPostList, getTagBySlug } from '@/cms/queries'
 import { parsePage } from '@/cms/search'
+import { BLOG_DESCRIPTION } from '@/cms/site'
 import Runtime from './runtime'
 import './page.css'
 // Shared styles load after the page's own, as on the static site, so they win ties.
@@ -19,8 +20,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
 
 const TITLE = 'News & Insights on Compliance, E-Invoicing and Tax'
-const DESCRIPTION =
-  'News and insights on compliance, e-invoicing and tax. Follow NRS mandates, VAT deadlines and audit rules, with what each change means for your business.'
+const DESCRIPTION = BLOG_DESCRIPTION
 
 export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
   const sp = await searchParams
