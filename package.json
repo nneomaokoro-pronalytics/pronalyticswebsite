@@ -2,9 +2,9 @@
   "name": "pronalytics-website",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 5197",
-    "build": "next build",
-    "start": "next start"
+    "dev": "bun --bun next dev",
+    "build": "bun --bun next build",
+    "start": "bun --bun next start"
   },
   "dependencies": {
     "next": "^16.4.4",
