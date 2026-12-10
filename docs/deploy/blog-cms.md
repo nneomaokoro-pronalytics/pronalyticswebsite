@@ -18,6 +18,8 @@ Set these once at app level in the App Platform console (Settings, then App-Leve
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token | Step 2 |
 | `R2_PUBLIC_URL` | Where images are served from | `https://media.pronalytics.ng` (no trailing slash) |
 | `NEXT_PUBLIC_SERVER_URL` | The site's public origin | `https://pronalytics.ng`. Not secret. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Site key of the Turnstile widget | Step 4.5. Not secret. Inlined at build time (`RUN_AND_BUILD_TIME`), so changing it needs a rebuild and redeploy. |
+| `TURNSTILE_SECRET_KEY` | Secret key of the same widget | Step 4.5. Secret, read at run time. In production the form endpoint answers 503 without it. |
 | `CF_ACCESS_TEAM_DOMAIN` | The Zero Trust team domain | `<team>.cloudflareaccess.com`: Zero Trust, Settings (team name and domain). Not secret; a placeholder in `.do/app.yaml`. |
 | `CF_ACCESS_AUD` | The Access application's Audience tag | Step 4.4: Zero Trust, Access, Applications, the CMS application, Configure, Overview, "Application Audience (AUD) Tag". Not secret; a placeholder in `.do/app.yaml`. |
 
@@ -60,7 +62,7 @@ Then:
 
 ## 3. App Platform
 
-1. Fill in the placeholders in `.do/app.yaml`: `region` (must match the Droplet), `vpc.id` (`doctl vpcs list`), the GitHub `repo`, the production `branch`, and `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` (from step 4.4; see the notes above if Access isn't ready).
+1. Fill in the placeholders in `.do/app.yaml`: `region` (must match the Droplet), `vpc.id` (`doctl vpcs list`), the GitHub `repo`, the production `branch`, `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` (from step 4.4; see the notes above if Access isn't ready), and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (the widget's site key, from step 4.5).
 2. Create the app: `doctl apps create --spec .do/app.yaml` (or from the console, importing the spec). Creating it starts a first deploy straight away, and the secrets are still empty, so **that first deploy will fail** at the `migrate` job (no `DATABASE_URL`). Expect this. If the console lets you enter the secrets before the first deploy starts, do that instead.
 3. Set every secret from the table above, at app level. Check `DATABASE_URL` reaches the Droplet's private IP.
 4. Redeploy (Actions, Force Rebuild and Deploy) if step 2's deploy failed. On every deploy the `migrate` job (`npx payload migrate`) runs first and must succeed; the `web` service starts after it. The health check is `/`.
@@ -84,6 +86,7 @@ Then:
    - The public site does not call `/api`, so readers are unaffected. Scheduled publishing calls `http://127.0.0.1:<PORT>/api/payload-jobs/run` from inside the container and never passes through Cloudflare; the app exempts that path from its Access check.
    - Copy the application's AUD tag (Configure, Overview, "Application Audience (AUD) Tag") into `CF_ACCESS_AUD`, and the team domain into `CF_ACCESS_TEAM_DOMAIN`. The app checks every `/admin*` and `/api*` request's Access token against them, so this application must keep covering both paths.
    - Zero Trust is free up to 50 users but asks for a payment card at signup.
+5. **Turnstile (form spam check):** in the Cloudflare dashboard, Turnstile, add a widget for the hostname `pronalytics.ng`, mode Managed. Copy its site key into `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and its secret key into `TURNSTILE_SECRET_KEY`. The site key is built into the pages, so after changing it redeploy with a rebuild (Force Rebuild and Deploy). The forms post to `/forms/*`, which Cloudflare Access does not cover. If spam still gets through, add a WAF rate-limiting rule on `/forms/*`. The form endpoint logs each refusal without the visitor's data: a missing `TURNSTILE_SECRET_KEY` (error), a rejected secret key or an unreachable siteverify (warn), a foreign `Origin` with the expected one (warn), and honeypot hits (info; many from real visitors would mean a password manager is filling the hidden field).
 
 ## 5. Switch-over checklist and rollback
 
@@ -92,9 +95,10 @@ First deploy checklist:
 - [ ] Droplet database, role, `pg_hba.conf` line, firewall rule and backup done (step 1)
 - [ ] R2 bucket, custom domain and token done (step 2)
 - [ ] All secrets set; `NEXT_PUBLIC_SERVER_URL`, `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` set (or `CF_ACCESS_ENFORCE=off` while Access isn't ready)
-- [ ] `migrate` job succeeded; the log shows all four migrations applied
+- [ ] `migrate` job succeeded; the log shows every migration applied, the forms migration last
 - [ ] First admin created and able to sign in
 - [ ] Cloudflare cache rule, rate limit and Access app in place
+- [ ] Turnstile widget created and both keys set (step 4.5)
 
 Keep the current host serving `pronalytics.ng` until the new one is checked, using its `*.ondigitalocean.app` URL. That hostname doesn't pass through Cloudflare, so it reaches the public pages only: `/admin` and `/api` answer 403 there (503 if the Access settings are missing), which is the Access check working.
 
@@ -110,6 +114,7 @@ Then switch DNS. Lower the record's TTL a day beforehand. Right after the switch
 - [ ] Publish a test post, confirm `/blog` and `/blog/<slug>` show it within seconds, then unpublish it
 - [ ] Schedule a post two minutes ahead and confirm it goes live (this proves the jobs pinger works; look for `[jobs]` warnings in the logs if not)
 - [ ] Upload an image and confirm its URL starts with `https://media.pronalytics.ng/`
+- [ ] Send a test submission of each form (contact, the e-invoicing lead form, the blog newsletter) and confirm each shows up under Inbox in `/admin`. This can't pass before the switch: on the `*.ondigitalocean.app` hostname the Origin check refuses the post and the Turnstile widget is bound to `pronalytics.ng`. If one fails, the runtime log says why (`Form post refused: ...` or `Turnstile ...`)
 - [ ] If `CF_ACCESS_ENFORCE=off` was set, remove it now that Access works, and confirm `/admin` on the `*.ondigitalocean.app` hostname answers 403
 
 **Rollback:** point DNS back at the old host (this is why it stays up). To roll back a bad deploy on App Platform, use Deployments, then "Roll back to this deployment"; migrations are not reversed automatically. If a migration was the problem, restore the database from backup or run `npx payload migrate:down` from the console, after checking what it does.
@@ -135,3 +140,5 @@ These are decisions or facts the code cannot settle:
 4. The production branch: `staging` is the PR base, so is there a `main` that deploys?
 5. Setting up Cloudflare Zero Trust on the Free plan, including the payment-card step.
 6. Who the first one or two admins are.
+7. **Privacy notice (blocker before go-live).** The "Privacy policy" links in `components/Footer.tsx` and on the landing page point to `#`, and the forms now collect personal data. Whoever owns NDPA compliance needs to publish a privacy notice and the links must point to it.
+8. How long submissions and subscribers are kept (the retention period).

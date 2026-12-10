@@ -38,9 +38,20 @@ function passwordError(password: unknown): ValidationError | null {
   })
 }
 
-// Admins see and edit everyone; everyone else only themselves. Anonymous requests get nothing.
+// Update: admins edit everyone; everyone else only themselves. Anonymous requests get nothing.
 const adminOrSelf: Access = ({ req: { user } }) => {
   if (hasRole(user, 'admin')) return true
+  return user ? { id: { equals: user.id } } : false
+}
+
+// Read: admins see everyone; everyone else sees themselves. Reading is wider than editing: editors also see
+// editors and admins, so the owner picker on a form submission can list them. Writers still see only themselves.
+const readUsers: Access = ({ req: { user } }) => {
+  if (hasRole(user, 'admin')) return true
+  if (hasRole(user, 'editor') && user) {
+    const where: Where = { or: [{ id: { equals: user.id } }, { role: { in: ['editor', 'admin'] } }] }
+    return where
+  }
   return user ? { id: { equals: user.id } } : false
 }
 
@@ -209,7 +220,7 @@ export const Users: CollectionConfig = {
   access: {
     create: isAdmin,
     delete: isAdmin,
-    read: adminOrSelf,
+    read: readUsers,
     update: adminOrSelf,
     unlock: isAdmin,
   },

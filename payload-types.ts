@@ -24,6 +24,8 @@ export interface Config {
     media: Media;
     categories: Category;
     tags: Tag;
+    submissions: Submission;
+    subscribers: Subscriber;
     posts: Post;
     'payload-kv': PayloadKv;
     'payload-jobs': PayloadJob;
@@ -37,6 +39,8 @@ export interface Config {
     media: MediaSelect<false> | MediaSelect<true>;
     categories: CategoriesSelect<false> | CategoriesSelect<true>;
     tags: TagsSelect<false> | TagsSelect<true>;
+    submissions: SubmissionsSelect<false> | SubmissionsSelect<true>;
+    subscribers: SubscribersSelect<false> | SubscribersSelect<true>;
     posts: PostsSelect<false> | PostsSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-jobs': PayloadJobsSelect<false> | PayloadJobsSelect<true>;
@@ -211,6 +215,58 @@ export interface Tag {
    * Used in the URL. Generated from the name or title when left empty.
    */
   slug: string;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "submissions".
+ */
+export interface Submission {
+  id: number;
+  form: 'contact' | 'e-invoicing';
+  name: string;
+  email: string;
+  phone?: string | null;
+  company?: string | null;
+  inquiryType?:
+    | (
+        | 'Compliance readiness'
+        | 'E-invoicing'
+        | 'Tax compliance'
+        | 'AML and KYC'
+        | 'Audit support'
+        | 'Training'
+        | 'Technical partnership'
+        | 'Something else'
+      )
+    | null;
+  subject?: string | null;
+  message?: string | null;
+  turnover?: ('Above ₦5 billion' | '₦1 billion to ₦5 billion' | 'Below ₦1 billion' | 'Not sure') | null;
+  sourcePath?: string | null;
+  utm?: {
+    source?: string | null;
+    medium?: string | null;
+    campaign?: string | null;
+  };
+  status: 'new' | 'contacted' | 'closed';
+  owner?: (number | null) | User;
+  /**
+   * Internal; never shown to the visitor.
+   */
+  notes?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "subscribers".
+ */
+export interface Subscriber {
+  id: number;
+  email: string;
+  sourcePath?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -421,6 +477,14 @@ export interface PayloadLockedDocument {
         value: number | Tag;
       } | null)
     | ({
+        relationTo: 'submissions';
+        value: number | Submission;
+      } | null)
+    | ({
+        relationTo: 'subscribers';
+        value: number | Subscriber;
+      } | null)
+    | ({
         relationTo: 'posts';
         value: number | Post;
       } | null);
@@ -568,6 +632,44 @@ export interface CategoriesSelect<T extends boolean = true> {
 export interface TagsSelect<T extends boolean = true> {
   name?: T;
   slug?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "submissions_select".
+ */
+export interface SubmissionsSelect<T extends boolean = true> {
+  form?: T;
+  name?: T;
+  email?: T;
+  phone?: T;
+  company?: T;
+  inquiryType?: T;
+  subject?: T;
+  message?: T;
+  turnover?: T;
+  sourcePath?: T;
+  utm?:
+    | T
+    | {
+        source?: T;
+        medium?: T;
+        campaign?: T;
+      };
+  status?: T;
+  owner?: T;
+  notes?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "subscribers_select".
+ */
+export interface SubscribersSelect<T extends boolean = true> {
+  email?: T;
+  sourcePath?: T;
   updatedAt?: T;
   createdAt?: T;
 }

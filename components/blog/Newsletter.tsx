@@ -1,3 +1,5 @@
+import FormGuard from '@/components/forms/FormGuard'
+
 export default function Newsletter() {
   return (
     <section className="newsletter sec">
@@ -11,17 +13,26 @@ export default function Newsletter() {
           </p>
         </div>
         <div className="rv">
-          <form className="nl-form" id="nl-form" noValidate>
+          <form className="nl-form" id="nl-form" method="post" action="/forms/newsletter" noValidate>
             {' '}
             <label htmlFor="nl-email">Work email</label>{' '}
             <div className="nl-row">
               {' '}
-              <input id="nl-email" type="email" autoComplete="email" placeholder="you@company.com" required />{' '}
+              <input
+                id="nl-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                maxLength={200}
+                placeholder="you@company.com"
+                required
+              />{' '}
               <button className="btn btn-gold" type="submit">
                 Subscribe
               </button>{' '}
             </div>{' '}
-            <small id="nl-note">Unsubscribe in one click. We never share your address.</small>{' '}
+            <FormGuard />
+            <small id="nl-note">We never share your address, and you can unsubscribe at any time.</small>{' '}
           </form>
           <div className="nl-done" id="nl-done" hidden>
             <i>&#10003;</i>

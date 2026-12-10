@@ -60,6 +60,15 @@ envs:
   - key: NEXT_PUBLIC_SERVER_URL
     scope: RUN_AND_BUILD_TIME
     value: https://pronalytics.ng
+  # Not secret: the public site key of the Turnstile widget created for pronalytics.ng, which the forms render. Next
+  # inlines it at build time, like NEXT_PUBLIC_SERVER_URL. Placeholder: replace with the widget's site key.
+  - key: NEXT_PUBLIC_TURNSTILE_SITE_KEY
+    scope: RUN_AND_BUILD_TIME
+    value: TURNSTILE_SITE_KEY
+  # The same widget's secret key, which /forms/* verifies tokens with. Without it, production answers 503 to form posts.
+  - key: TURNSTILE_SECRET_KEY
+    scope: RUN_TIME
+    type: SECRET
 
 services:
   - name: web

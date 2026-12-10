@@ -21,6 +21,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Inlined into client bundles at build time if anything reads it there (App Platform passes it as a build-time variable).
 ARG NEXT_PUBLIC_SERVER_URL
 ENV NEXT_PUBLIC_SERVER_URL=$NEXT_PUBLIC_SERVER_URL
+# The Turnstile widget's public site key, inlined into the prerendered (site) pages (also a build-time variable).
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY
+ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # No database is read at build time, so no DATABASE_URL is needed here.
