@@ -1,6 +1,8 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { postForm } from '@/components/forms/post-form'
 
 /** Reveals [data-rv] blocks as they scroll in, counts up [data-count] numbers, and marks [data-track] as seen. */
 export function LandingFx() {
@@ -39,12 +41,46 @@ export function LandingFx() {
   return null
 }
 
-/** Lead form. There is no submission endpoint yet, so it only stops the page reloading. */
-export function LeadForm({ children }: { children: React.ReactNode }) {
+type LeadState = 'idle' | 'sending' | 'sent' | 'error'
+
+const LeadContext = createContext<LeadState>('idle')
+
+/** Lead form. Posts to the CMS; shows `sent` in place of the fields once it is saved. */
+export function LeadForm({ children, sent }: { children: ReactNode; sent: ReactNode }) {
+  const [state, setState] = useState<LeadState>('idle')
+
+  const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (state === 'sending') return
+    const form = e.currentTarget
+    setState('sending')
+    const result = await postForm(form, '/forms/e-invoicing')
+    setState(result.ok ? 'sent' : 'error')
+  }
+
   return (
-    <form id="form" className="lp-form" onSubmit={(e) => e.preventDefault()}>
-      {children}
+    <form id="form" className="lp-form" onSubmit={onSubmit}>
+      <LeadContext.Provider value={state}>{state === 'sent' ? sent : children}</LeadContext.Provider>
     </form>
+  )
+}
+
+export function LeadFormSubmit({ children }: { children: ReactNode }) {
+  const state = useContext(LeadContext)
+  return (
+    <button type="submit" className="lp-btn lp-btn-ink lp-btn-block" disabled={state === 'sending'}>
+      {children}
+    </button>
+  )
+}
+
+export function LeadFormError() {
+  const state = useContext(LeadContext)
+  if (state !== 'error') return null
+  return (
+    <p className="lp-form-error" role="alert">
+      Something went wrong. Please try again or email info@pronalytics.ng.
+    </p>
   )
 }
 

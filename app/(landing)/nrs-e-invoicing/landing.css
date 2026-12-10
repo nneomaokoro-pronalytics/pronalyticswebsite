@@ -536,6 +536,26 @@ img {
 .lp-form .lp-btn {
   margin-top: 16px;
 }
+.lp-form-error {
+  margin: 12px 0 -4px;
+  color: var(--danger);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.lp-form .lp-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.lp-form-sent {
+  display: grid;
+  gap: 10px;
+  padding: clamp(12px, 3vw, 28px) 0;
+  text-align: center;
+}
+.lp-form-sent p {
+  color: var(--muted);
+  line-height: 1.55;
+}
 .lp-form-note {
   margin-top: 6px;
   color: var(--muted);

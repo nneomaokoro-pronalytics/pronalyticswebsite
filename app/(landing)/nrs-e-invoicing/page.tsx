@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { Logo } from '@/components/icons'
-import { LandingFx, LeadForm, TurnoverSelect } from './fx'
+import FormGuard from '@/components/forms/FormGuard'
+import { TURNOVERS } from '@/cms/forms/options'
+import { LandingFx, LeadForm, LeadFormError, LeadFormSubmit, TurnoverSelect } from './fx'
 import './landing.css'
 import '@/app/globals.css'
 
@@ -205,7 +207,14 @@ export default function NrsLanding() {
               </ul>
             </div>
 
-            <LeadForm>
+            <LeadForm
+              sent={
+                <div className="lp-form-sent" role="status">
+                  <h2>Thank you.</h2>
+                  <p>Our team will be in touch shortly to talk through your compliance status.</p>
+                </div>
+              }
+            >
               <h2>Check your compliance status</h2>
               <div className="lp-fields">
                 <label>
@@ -224,14 +233,16 @@ export default function NrsLanding() {
                   <span id="turnover-label">Annual turnover</span>
                   <TurnoverSelect
                     labelledBy="turnover-label"
-                    options={['Above ₦5 billion', '₦1 billion to ₦5 billion', 'Below ₦1 billion', 'Not sure']}
+                    options={[...TURNOVERS]}
                     placeholder="Choose one"
                   />
                 </div>
-                <button type="submit" className="lp-btn lp-btn-ink lp-btn-block">
+                <FormGuard />
+                <LeadFormError />
+                <LeadFormSubmit>
                   Check my compliance status
                   <Arrow />
-                </button>
+                </LeadFormSubmit>
               </div>
               <p className="lp-form-note">
                 No cost and no obligation. Rather speak to someone? <a href={CAL}>Talk to our team</a>
