@@ -4,7 +4,7 @@ import { buildRss } from '@/cms/rss'
 import type { PostSummary } from '@/cms/queries'
 
 const post = (over: Partial<PostSummary> = {}): PostSummary => ({
-  id: 1,
+  id: 'post-1',
   title: 'Tax & "VAT" <2027>',
   slug: 'tax-vat',
   excerpt: "It's about <b>rules</b> & more",
@@ -16,7 +16,7 @@ const post = (over: Partial<PostSummary> = {}): PostSummary => ({
 })
 
 test('escapes text, formats pubDate and lists every post', () => {
-  const xml = buildRss([post(), post({ id: 2, slug: 'two', title: 'Two' })], 'https://pronalytics.ng')
+  const xml = buildRss([post(), post({ id: 'post-2', slug: 'two', title: 'Two' })], 'https://pronalytics.ng')
   expect(xml).toContain('Tax &amp; &quot;VAT&quot; &lt;2027&gt;')
   expect(xml).toContain('It&apos;s about &lt;b&gt;rules&lt;/b&gt; &amp; more')
   expect(xml).toContain('<guid isPermaLink="true">https://pronalytics.ng/blog/tax-vat</guid>')

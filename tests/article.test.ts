@@ -138,7 +138,7 @@ describe('internal links in a rendered article', () => {
       overrideAccess: true,
       data: postData(category, { title: 'Hidden', slug: 'hidden-upcoming' }),
     })
-    const internal = (id: number) => ({
+    const internal = (id: string) => ({
       type: 'link',
       direction: null,
       format: '',

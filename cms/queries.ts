@@ -178,7 +178,7 @@ export async function _getActiveCategories(): Promise<Category[]> {
     select: { category: true },
     overrideAccess: true,
   })
-  const ids = [...new Set(docs.map((d) => d.category as number))]
+  const ids = [...new Set(docs.map((d) => d.category as string))]
   if (!ids.length) return []
   const categories = await payload.find({
     collection: 'categories',

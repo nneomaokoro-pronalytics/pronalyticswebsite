@@ -49,7 +49,7 @@ export interface Config {
     'payload-migrations': PayloadMigrationsSelect<false> | PayloadMigrationsSelect<true>;
   };
   db: {
-    defaultIDType: number;
+    defaultIDType: string;
   };
   fallbackLocale: null;
   globals: {};
@@ -95,7 +95,7 @@ export interface UserAuthOperations {
  * via the `definition` "users".
  */
 export interface User {
-  id: number;
+  id: string;
   name: string;
   role?: ('writer' | 'editor' | 'admin') | null;
   /**
@@ -128,10 +128,10 @@ export interface User {
  * via the `definition` "media".
  */
 export interface Media {
-  id: number;
+  id: string;
   alt: string;
   caption?: string | null;
-  createdBy?: (number | null) | User;
+  createdBy?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -175,7 +175,7 @@ export interface Media {
  * via the `definition` "categories".
  */
 export interface Category {
-  id: number;
+  id: string;
   name: string;
   /**
    * Used in the URL. Generated from the name or title when left empty.
@@ -209,7 +209,7 @@ export interface Category {
  * via the `definition` "tags".
  */
 export interface Tag {
-  id: number;
+  id: string;
   name: string;
   /**
    * Used in the URL. Generated from the name or title when left empty.
@@ -223,7 +223,7 @@ export interface Tag {
  * via the `definition` "submissions".
  */
 export interface Submission {
-  id: number;
+  id: string;
   form: 'contact' | 'e-invoicing';
   name: string;
   email: string;
@@ -251,7 +251,7 @@ export interface Submission {
     campaign?: string | null;
   };
   status: 'new' | 'contacted' | 'closed';
-  owner?: (number | null) | User;
+  owner?: (string | null) | User;
   /**
    * Internal; never shown to the visitor.
    */
@@ -264,7 +264,7 @@ export interface Submission {
  * via the `definition` "subscribers".
  */
 export interface Subscriber {
-  id: number;
+  id: string;
   email: string;
   sourcePath?: string | null;
   updatedAt: string;
@@ -275,7 +275,7 @@ export interface Subscriber {
  * via the `definition` "posts".
  */
 export interface Post {
-  id: number;
+  id: string;
   title: string;
   reviewStatus: 'draft' | 'in_review' | 'changes_requested';
   /**
@@ -291,12 +291,12 @@ export interface Post {
    * At most 240 characters. Shown on cards and under the article title.
    */
   excerpt: string;
-  category: number | Category;
-  tags?: (number | Tag)[] | null;
+  category: string | Category;
+  tags?: (string | Tag)[] | null;
   /**
    * Optional. Without one, the category's art is used.
    */
-  coverImage?: (number | null) | Media;
+  coverImage?: (string | null) | Media;
   body: {
     root: {
       type: string;
@@ -336,10 +336,10 @@ export interface Post {
     /**
      * Falls back to the cover image, then the site default.
      */
-    ogImage?: (number | null) | Media;
+    ogImage?: (string | null) | Media;
   };
-  createdBy?: (number | null) | User;
-  updatedBy?: (number | null) | User;
+  createdBy?: (string | null) | User;
+  updatedBy?: (string | null) | User;
   updatedAt: string;
   createdAt: string;
   _status?: ('draft' | 'published') | null;
@@ -349,7 +349,7 @@ export interface Post {
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
-  id: number;
+  id: string;
   key: string;
   data:
     | {
@@ -366,7 +366,7 @@ export interface PayloadKv {
  * via the `definition` "payload-jobs".
  */
 export interface PayloadJob {
-  id: number;
+  id: string;
   /**
    * Input data provided to the job
    */
@@ -458,40 +458,40 @@ export interface PayloadJob {
  * via the `definition` "payload-locked-documents".
  */
 export interface PayloadLockedDocument {
-  id: number;
+  id: string;
   document?:
     | ({
         relationTo: 'users';
-        value: number | User;
+        value: string | User;
       } | null)
     | ({
         relationTo: 'media';
-        value: number | Media;
+        value: string | Media;
       } | null)
     | ({
         relationTo: 'categories';
-        value: number | Category;
+        value: string | Category;
       } | null)
     | ({
         relationTo: 'tags';
-        value: number | Tag;
+        value: string | Tag;
       } | null)
     | ({
         relationTo: 'submissions';
-        value: number | Submission;
+        value: string | Submission;
       } | null)
     | ({
         relationTo: 'subscribers';
-        value: number | Subscriber;
+        value: string | Subscriber;
       } | null)
     | ({
         relationTo: 'posts';
-        value: number | Post;
+        value: string | Post;
       } | null);
   globalSlug?: string | null;
   user: {
     relationTo: 'users';
-    value: number | User;
+    value: string | User;
   };
   updatedAt: string;
   createdAt: string;
@@ -501,10 +501,10 @@ export interface PayloadLockedDocument {
  * via the `definition` "payload-preferences".
  */
 export interface PayloadPreference {
-  id: number;
+  id: string;
   user: {
     relationTo: 'users';
-    value: number | User;
+    value: string | User;
   };
   key?: string | null;
   value?:
@@ -524,7 +524,7 @@ export interface PayloadPreference {
  * via the `definition` "payload-migrations".
  */
 export interface PayloadMigration {
-  id: number;
+  id: string;
   name?: string | null;
   batch?: number | null;
   updatedAt: string;
@@ -795,12 +795,12 @@ export interface TaskSchedulePublish {
     locale?: string | null;
     doc?: {
       relationTo: 'posts';
-      value: number | Post;
+      value: string | Post;
     } | null;
     global?: string | null;
     user?: {
       relationTo: 'users';
-      value: number | User;
+      value: string | User;
     } | null;
   };
   output?: unknown;

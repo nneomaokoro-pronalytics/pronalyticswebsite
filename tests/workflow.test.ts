@@ -326,7 +326,7 @@ describe('a writer editing a scheduled post (R12)', () => {
     const post = await create(writer)
     const queued = await queueAs(editor, post)
     // Drafts skip validation, so an unknown category only fails at the database, after the hooks have run.
-    await expect(save(writer, post, { title: 'Broken', category: 999999 })).rejects.toThrow()
+    await expect(save(writer, post, { title: 'Broken', category: '00000000-0000-7000-8000-000000000000' })).rejects.toThrow()
     expect((await job(queued.id))?.hasError).toBeFalsy()
     expect((await latest(post)).reviewStatus).toBe('draft')
   })
