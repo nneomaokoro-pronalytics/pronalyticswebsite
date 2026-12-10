@@ -1,4 +1,5 @@
 // The page's own behaviour, ported as-is from the static site. Runs once in the browser.
+import { postForm } from '@/components/forms/post-form';
 export default function run() {
 (() => {
   document.documentElement.classList.add('js');
@@ -12,12 +13,16 @@ export default function run() {
   /* delegated: the no-match block is added by the server after a search, with no reload */
   document.addEventListener('click', e => { if (e.target.closest('#focus-search')) { q.focus(); window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); } });
 
-  /* newsletter (TODO: connect to the email provider) */
+  /* newsletter */
   const nf = document.getElementById('nl-form'), ne = document.getElementById('nl-email'), nn = document.getElementById('nl-note');
-  nf.addEventListener('submit', e => {
+  nf.addEventListener('submit', async e => {
     e.preventDefault();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ne.value)) { nn.textContent = 'Please enter a valid work email.'; nn.className = 'err'; ne.focus(); return; }
-    nf.hidden = true; document.getElementById('nl-done').hidden = false;
+    const btn = nf.querySelector('button[type=submit]');
+    btn.disabled = true;
+    const res = await postForm(nf, '/forms/newsletter');
+    if (res.ok) { nf.hidden = true; document.getElementById('nl-done').hidden = false; return; }
+    nn.textContent = 'Something went wrong. Please try again.'; nn.className = 'err'; btn.disabled = false;
   });
 
   /* scroll reveal (the search swaps the page body without a reload, so watch for new blocks too) */
