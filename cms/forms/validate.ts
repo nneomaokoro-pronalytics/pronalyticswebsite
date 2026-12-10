@@ -90,8 +90,13 @@ export function validateForm(form: FormName, fields: FieldValues): Result {
     return { ok: true, kind: 'subscriber', data: { email: address!, ...(sourcePath && { sourcePath }) } }
   }
 
+  // Each form reads only its own fields; a field another form uses is ignored, never saved.
   let name: string | undefined
   let inquiryType: InquiryType | undefined
+  let company: string | undefined
+  let subject: string | undefined
+  let message: string | undefined
+  let turnover: Turnover | undefined
   if (form === 'contact') {
     const first = required('first_name', 'Enter your first name.')
     const last = required('last_name', 'Enter your last name.')
@@ -104,10 +109,13 @@ export function validateForm(form: FormName, fields: FieldValues): Result {
 
   const address = email()
   const phone = read('phone')
-  const company = read('company')
-  const subject = read('subject')
-  const message = read('message', 5000)
-  const turnover = oneOf('turnover', TURNOVERS, false)
+  if (form === 'contact') {
+    company = read('company')
+    subject = read('subject')
+    message = read('message', 5000)
+  } else {
+    turnover = oneOf('turnover', TURNOVERS, false)
+  }
   const sourcePath = read('source_path', 500)
   const utmSource = read('utm_source')
   const utmMedium = read('utm_medium')

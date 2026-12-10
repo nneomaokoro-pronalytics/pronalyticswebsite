@@ -88,8 +88,41 @@ describe('validateForm', () => {
   test('lengths are capped', () => {
     const base = { name: 'Ada', email: 'ada@example.com' }
     expect(errorsOf(validateForm('e-invoicing', { ...base, name: 'a'.repeat(201) }))?.name).toBeDefined()
-    expect(errorsOf(validateForm('e-invoicing', { ...base, message: 'a'.repeat(5001) }))?.message).toBeDefined()
-    expect(validateForm('e-invoicing', { ...base, message: 'a'.repeat(5000) }).ok).toBe(true)
+    const contact = { first_name: 'A', last_name: 'B', email: 'a@b.co', inquiry_type: 'Training' }
+    expect(errorsOf(validateForm('contact', { ...contact, message: 'a'.repeat(5001) }))?.message).toBeDefined()
+    expect(validateForm('contact', { ...contact, message: 'a'.repeat(5000) }).ok).toBe(true)
+  })
+
+  test("each form reads only its own fields; another form's are ignored", () => {
+    const lead = validateForm('e-invoicing', {
+      name: 'Ada',
+      email: 'ada@example.com',
+      company: 'Acme',
+      subject: 'Hi',
+      message: 'a'.repeat(6000),
+      inquiry_type: 'Bribes',
+    })
+    expect(lead.ok).toBe(true)
+    if (lead.ok) {
+      expect(lead.data).not.toHaveProperty('company')
+      expect(lead.data).not.toHaveProperty('subject')
+      expect(lead.data).not.toHaveProperty('message')
+      expect(lead.data).not.toHaveProperty('inquiryType')
+    }
+
+    const contact = validateForm('contact', {
+      first_name: 'A',
+      last_name: 'B',
+      email: 'a@b.co',
+      inquiry_type: 'Training',
+      turnover: 'Not sure',
+      name: 'x'.repeat(300),
+    })
+    expect(contact.ok).toBe(true)
+    if (contact.ok) {
+      expect(contact.data).not.toHaveProperty('turnover')
+      expect(contact.ok && contact.data).toMatchObject({ name: 'A B' })
+    }
   })
 
   test('a File value is an error', () => {
