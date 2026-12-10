@@ -113,11 +113,11 @@ h1,h2,h3{color:var(--ink);font-weight:500;letter-spacing:-.06em}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:999px;background:#fff;font:500 .875rem/1 var(--sans);letter-spacing:-.01em;color:var(--ink);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
 .chip:hover{border-color:var(--ink)}
-.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip[aria-current="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 .chip small{font-size:.75rem;color:var(--faint);font-variant-numeric:tabular-nums}
-.chip[aria-pressed="true"] small{color:var(--gold)}
+.chip[aria-current="true"] small{color:var(--gold)}
 .chip .new{padding:2px 6px;border-radius:999px;background:rgba(255,198,55,.25);color:#8A5D00;font-size:.625rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
-.chip[aria-pressed="true"] .new{background:var(--gold);color:var(--ink-2)}
+.chip[aria-current="true"] .new{background:var(--gold);color:var(--ink-2)}
 .covers-line{display:flex;align-items:baseline;gap:12px;margin-top:16px;padding:14px 18px;border-radius:12px;background:var(--stone);font-size:.9375rem;color:var(--muted)}
 .covers-line b{flex:none;color:var(--ink);font-weight:600}
 

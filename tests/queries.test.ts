@@ -185,6 +185,7 @@ describe('getPostList', () => {
     expect(cover.url).toBe(media.sizes!.card!.url)
     expect(cover.alt).toBe('A photo')
     expect(cover.width).toBe(800)
+    expect(cover.srcSet).toBe(`${media.sizes!.card!.url} 800w, ${media.sizes!.hero!.url} 1800w`)
     expect(before.docs[0].cover).toBeNull()
 
     await payload.delete({ collection: 'media', id: media.id, overrideAccess: true })

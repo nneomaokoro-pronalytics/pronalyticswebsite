@@ -19,6 +19,14 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
 
+// The blog URL with the same category and search, and no tag.
+function withoutTag(category: string, q: string) {
+  const qs = new URLSearchParams()
+  if (category) qs.set('category', category)
+  if (q.trim()) qs.set('q', q)
+  return qs.size ? `/blog?${qs}` : '/blog'
+}
+
 const TITLE = 'News & Insights on Compliance, E-Invoicing and Tax'
 const DESCRIPTION = BLOG_DESCRIPTION
 
@@ -148,7 +156,7 @@ export default async function NewsPage({ searchParams }: { searchParams: SearchP
           <div className="find-row">
             <BlogSearch initialQ={q} />
             <div className="chips" role="group" aria-label="Filter articles by category" id="chips">
-              <a className="chip" href="/blog" aria-pressed={!category}>
+              <a className="chip" href="/blog" aria-current={!category ? 'true' : undefined}>
                 All
               </a>
               {categories.map((c) => (
@@ -156,7 +164,7 @@ export default async function NewsPage({ searchParams }: { searchParams: SearchP
                   key={c.id}
                   className="chip"
                   href={`/blog?category=${encodeURIComponent(c.slug)}`}
-                  aria-pressed={c.slug === category}
+                  aria-current={c.slug === category ? 'true' : undefined}
                   title={c.description || undefined}
                 >
                   {c.name}
@@ -167,7 +175,7 @@ export default async function NewsPage({ searchParams }: { searchParams: SearchP
           {tag && tagDoc && (
             <p className="tag-pill">
               Tagged: <b>{tagDoc.name}</b>
-              <a href="/blog" aria-label="Remove tag filter">
+              <a href={withoutTag(category, q)} aria-label="Remove tag filter">
                 &times;
               </a>
             </p>
@@ -184,6 +192,8 @@ export default async function NewsPage({ searchParams }: { searchParams: SearchP
                 {featured.cover ? (
                   <img
                     src={featured.cover.url}
+                    srcSet={featured.cover.srcSet}
+                    sizes={featured.cover.srcSet ? '(max-width: 960px) 100vw, 700px' : undefined}
                     alt={featured.cover.alt}
                     width={featured.cover.width || undefined}
                     height={featured.cover.height || undefined}

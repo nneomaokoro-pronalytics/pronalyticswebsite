@@ -42,7 +42,8 @@ export const Categories: CollectionConfig = {
         })
         for (const { parent } of versions.docs) posts.add(parent)
         if (posts.size > 0) {
-          throw new APIError(`This category is used by ${posts.size} posts. Move them first.`, 409)
+          const n = posts.size
+          throw new APIError(`This category is used by ${n} ${n === 1 ? 'post. Move it' : 'posts. Move them'} first.`, 409)
         }
       },
     ],

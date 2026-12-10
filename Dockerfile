@@ -43,6 +43,8 @@ COPY --from=build --chown=node:node /app/package.json /app/tsconfig.json /app/pa
 COPY --from=build --chown=node:node /app/cms ./cms
 COPY --from=build --chown=node:node /app/migrations ./migrations
 COPY --from=build --chown=node:node /app/scripts ./scripts
+# Uploads go here when R2 isn't configured. WORKDIR made /app as root, so the node user can't create it at run time.
+RUN mkdir -p /app/media && chown node:node /app/media
 
 USER node
 EXPOSE 8080

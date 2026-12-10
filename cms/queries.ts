@@ -18,7 +18,8 @@ export type ListParams = { category?: string; tag?: string; q?: string; page: nu
 
 export type PostSummary = Pick<Post, 'id' | 'title' | 'slug' | 'excerpt' | 'publishedAt' | 'readingTime'> & {
   category: Pick<Category, 'name' | 'slug' | 'theme' | 'icon'>
-  cover: { url: string; alt: string; width: number; height: number } | null
+  // srcSet offers the `card` and `hero` sizes when both were made; the lead story uses it, the cards don't.
+  cover: { url: string; alt: string; width: number; height: number; srcSet?: string } | null
 }
 
 const published: Where = { _status: { equals: 'published' } }
@@ -42,11 +43,15 @@ function toCover(image: Post['coverImage']): PostSummary['cover'] {
   const url = card?.url || media.url
   if (!url) return null
   const sized = Boolean(card?.url)
+  const hero = media.sizes?.hero
+  const srcSet =
+    card?.url && card.width && hero?.url && hero.width ? `${card.url} ${card.width}w, ${hero.url} ${hero.width}w` : undefined
   return {
     url,
     alt: media.alt,
     width: (sized ? card?.width : media.width) ?? 0,
     height: (sized ? card?.height : media.height) ?? 0,
+    ...(srcSet ? { srcSet } : {}),
   }
 }
 

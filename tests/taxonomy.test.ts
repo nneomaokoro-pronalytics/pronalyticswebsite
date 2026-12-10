@@ -60,12 +60,12 @@ describe('categories', () => {
     expect(res.docs.map((c) => c.slug)).toEqual(CATEGORY_SEED.map((c) => c.slug))
   })
 
-  test('deleting a category used by a post rejects with 409 and "used by 1 posts"', async () => {
+  test('deleting a category used by a post rejects with 409 and "used by 1 post"', async () => {
     const editor = await makeUser(payload, 'editor')
     const category = await makeCategory(payload, 'Alpha')
     await payload.create({ collection: 'posts', overrideAccess: true, data: postData(category) })
     const attempt = payload.delete({ collection: 'categories', id: category.id, overrideAccess: false, user: editor })
-    await expect(attempt).rejects.toThrow('This category is used by 1 posts. Move them first.')
+    await expect(attempt).rejects.toThrow('This category is used by 1 post. Move it first.')
     await expect(attempt).rejects.toMatchObject({ status: 409 })
     expect((await payload.count({ collection: 'categories' })).totalDocs).toBe(1)
   })
@@ -78,7 +78,7 @@ describe('categories', () => {
     // A draft save writes only the version, so the main row still points at Beta.
     await payload.update({ collection: 'posts', id: post.id, draft: true, data: { category: used.id } })
     const attempt = payload.delete({ collection: 'categories', id: used.id, overrideAccess: false, user: editor })
-    await expect(attempt).rejects.toThrow('This category is used by 1 posts. Move them first.')
+    await expect(attempt).rejects.toThrow('This category is used by 1 post. Move it first.')
     // Beta: the first post's main row, and a second post's main row and latest version (counted once).
     await payload.create({ collection: 'posts', overrideAccess: true, data: postData(other, { title: 'Second' }) })
     await expect(
