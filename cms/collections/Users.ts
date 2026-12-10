@@ -49,7 +49,8 @@ const adminOrSelf: Access = ({ req: { user } }) => {
 const readUsers: Access = ({ req: { user } }) => {
   if (hasRole(user, 'admin')) return true
   if (hasRole(user, 'editor') && user) {
-    return { or: [{ id: { equals: user.id } }, { role: { in: ['editor', 'admin'] } }] }
+    const where: Where = { or: [{ id: { equals: user.id } }, { role: { in: ['editor', 'admin'] } }] }
+    return where
   }
   return user ? { id: { equals: user.id } } : false
 }

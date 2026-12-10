@@ -23,7 +23,7 @@ beforeEach(async () => {
   submission = await payload.create({
     collection: 'submissions',
     overrideAccess: true,
-    data: { form: 'contact', name: 'Ada Obi', email: 'ada@example.com', message: 'Hello' },
+    data: { form: 'contact', name: 'Ada Obi', email: 'ada@example.com', message: 'Hello', status: 'new' },
   })
   subscriber = await payload.create({
     collection: 'subscribers',
@@ -106,7 +106,7 @@ describe('submissions and subscribers access', () => {
         collection: 'submissions',
         overrideAccess: false,
         user: admin,
-        data: { form: 'contact', name: 'N', email: 'n@example.com' },
+        data: { form: 'contact', name: 'N', email: 'n@example.com', status: 'new' },
       }),
     ).rejects.toThrow(/not allowed/)
     await expect(
