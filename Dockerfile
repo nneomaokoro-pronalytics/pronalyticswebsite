@@ -46,6 +46,8 @@ COPY --from=build --chown=node:node /app/package.json /app/tsconfig.json /app/pa
 COPY --from=build --chown=node:node /app/cms ./cms
 COPY --from=build --chown=node:node /app/migrations ./migrations
 COPY --from=build --chown=node:node /app/scripts ./scripts
+# The previous CMS's export, read once by `npm run cms:import-legacy`. Remove with the script after the import.
+COPY --from=build --chown=node:node /app/existing-blogs ./existing-blogs
 # Uploads go here when R2 isn't configured. WORKDIR made /app as root, so the node user can't create it at run time.
 RUN mkdir -p /app/media && chown node:node /app/media
 
