@@ -43,30 +43,57 @@ export function LandingFx() {
 
 type LeadState = 'idle' | 'sending' | 'sent' | 'error'
 
-const LeadContext = createContext<LeadState>('idle')
+const GENERIC_ERROR = 'Something went wrong. Please try again or email info@pronalytics.ng.'
+
+// The copy for a 400 whose errors name only these fields; any other field, or no errors at all, gets GENERIC_ERROR.
+const FIELD_ERRORS: Record<string, string> = {
+  name: 'Check your name and try again.',
+  email: 'Check your email address and try again.',
+}
+
+function errorMessage(errors?: Record<string, string>): string {
+  const keys = Object.keys(errors ?? {})
+  if (!keys.length || keys.some((key) => !(key in FIELD_ERRORS))) return GENERIC_ERROR
+  if (keys.length > 1) return 'Check your name and email address and try again.'
+  return FIELD_ERRORS[keys[0]]
+}
+
+const LeadContext = createContext<{ state: LeadState; error: string }>({ state: 'idle', error: '' })
 
 /** Lead form. Posts to the CMS; shows `sent` in place of the fields once it is saved. */
 export function LeadForm({ children, sent }: { children: ReactNode; sent: ReactNode }) {
   const [state, setState] = useState<LeadState>('idle')
+  const [error, setError] = useState('')
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (state === 'sending') return
     const form = e.currentTarget
+    form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'))
     setState('sending')
     const result = await postForm(form, '/forms/e-invoicing')
-    setState(result.ok ? 'sent' : 'error')
+    if (result.ok) return setState('sent')
+
+    // The server's errors are keyed by input name: mark those inputs and move focus to the first.
+    const invalid = Object.keys(result.errors ?? {})
+      .map((key) => form.querySelector<HTMLInputElement>(`input[name="${CSS.escape(key)}"]:not([type=hidden])`))
+      .filter((el): el is HTMLInputElement => el !== null)
+    invalid.forEach((el) => el.setAttribute('aria-invalid', 'true'))
+    invalid[0]?.focus()
+    setError(errorMessage(result.errors))
+    setState('error')
   }
 
+  // A plain POST to the endpoint before hydration, rather than a GET that would put the fields in the URL.
   return (
-    <form id="form" className="lp-form" onSubmit={onSubmit}>
-      <LeadContext.Provider value={state}>{state === 'sent' ? sent : children}</LeadContext.Provider>
+    <form id="form" className="lp-form" method="post" action="/forms/e-invoicing" onSubmit={onSubmit}>
+      <LeadContext.Provider value={{ state, error }}>{state === 'sent' ? sent : children}</LeadContext.Provider>
     </form>
   )
 }
 
 export function LeadFormSubmit({ children }: { children: ReactNode }) {
-  const state = useContext(LeadContext)
+  const { state } = useContext(LeadContext)
   return (
     <button type="submit" className="lp-btn lp-btn-ink lp-btn-block" disabled={state === 'sending'}>
       {children}
@@ -75,11 +102,11 @@ export function LeadFormSubmit({ children }: { children: ReactNode }) {
 }
 
 export function LeadFormError() {
-  const state = useContext(LeadContext)
+  const { state, error } = useContext(LeadContext)
   if (state !== 'error') return null
   return (
     <p className="lp-form-error" role="alert">
-      Something went wrong. Please try again or email info@pronalytics.ng.
+      {error}
     </p>
   )
 }

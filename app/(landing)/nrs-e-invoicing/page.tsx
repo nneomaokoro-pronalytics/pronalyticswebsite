@@ -219,15 +219,15 @@ export default function NrsLanding() {
               <div className="lp-fields">
                 <label>
                   <span>Full name</span>
-                  <input type="text" name="name" autoComplete="name" required />
+                  <input type="text" name="name" autoComplete="name" maxLength={200} required />
                 </label>
                 <label>
                   <span>Work email</span>
-                  <input type="email" name="email" autoComplete="email" required />
+                  <input type="email" name="email" autoComplete="email" maxLength={200} required />
                 </label>
                 <label>
                   <span>Phone (WhatsApp)</span>
-                  <input type="tel" name="phone" autoComplete="tel" />
+                  <input type="tel" name="phone" autoComplete="tel" maxLength={200} />
                 </label>
                 <div className="lp-field">
                   <span id="turnover-label">Annual turnover</span>

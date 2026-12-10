@@ -83,15 +83,15 @@ The three forms (contact, e-invoicing lead, newsletter) post through `components
 2. 415 unless the content type is `multipart/form-data` or `application/x-www-form-urlencoded`.
 3. 413 over 16,384 bytes, from the `Content-Length` header or the bytes actually read.
 4. 400 if the body can't be parsed.
-5. 403 in production if `Origin` isn't the origin of `NEXT_PUBLIC_SERVER_URL` (also 403 when that variable is unset).
+5. 403 in production if `Origin` isn't the origin of `NEXT_PUBLIC_SERVER_URL` (also 403 when that variable is unset); logged at `warn` with both origins.
 6. 400 for any file part: the forms send text only.
-7. The honeypot field `website`, filled: 200 `{ ok: true }` and nothing saved.
-8. 503 in production without `TURNSTILE_SECRET_KEY`.
-9. 403 if the Turnstile check fails (a siteverify error or no answer within 5 s counts as failed).
-10. 400 `{ ok: false, errors }` for validation errors, keyed by input name.
+7. The honeypot field `website`, filled: 200 `{ ok: true }` and nothing saved; logged at `info` with the form name.
+8. 503 in production without `TURNSTILE_SECRET_KEY`; logged at `error`.
+9. 403 if the Turnstile check fails (a siteverify error or no answer within 5 s counts as failed). `verifyTurnstile` logs siteverify's `error-codes`: `warn` for a missing or rejected secret, an error status or no answer, `info` for the rest.
+10. 400 `{ ok: false, errors }` for validation errors, keyed by input name. Each form reads only its own fields (contact: names, email, phone, company, inquiry type, subject, message; e-invoicing: name, email, phone, turnover; both: `source_path` and `utm_*`); others are ignored.
 11. Save through the Local API with `overrideAccess`. A newsletter address that is already subscribed (any case or surrounding whitespace) answers 200, so the response never shows who is subscribed. Any other database error answers 500.
 
-Every response is JSON with `Cache-Control: no-store`; only Next's automatic 405 for non-POST methods isn't. Select values and the form names are shared from `cms/forms/options.ts` by the collections, the validation and the forms.
+Every response is JSON with `Cache-Control: no-store`; only Next's automatic 405 for non-POST methods isn't. Logs never carry field values, the token, the secret or the visitor's IP. Each `<form>` has `method="post"` and `action="/forms/<name>"`, so a submit before the scripts load posts to the endpoint (and shows its JSON) rather than putting the fields in a GET URL; the JS handlers call `preventDefault()`. Inputs carry `maxLength` matching the server caps (200, the contact message 5000). Select values and the form names are shared from `cms/forms/options.ts` by the collections, the validation and the forms.
 
 Turnstile: outside production with no `TURNSTILE_SECRET_KEY` the check is skipped, and without `NEXT_PUBLIC_TURNSTILE_SITE_KEY` `FormGuard` renders only the honeypot. `.env.example` has Cloudflare's always-pass test keys (site `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`). The site key is inlined at build time (a Dockerfile `ARG`/`ENV`, and `RUN_AND_BUILD_TIME` in `.do/app.yaml`), so changing it needs a rebuild; the secret is a run-time secret.
 

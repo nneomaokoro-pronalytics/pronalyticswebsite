@@ -13,7 +13,7 @@ export default function Newsletter() {
           </p>
         </div>
         <div className="rv">
-          <form className="nl-form" id="nl-form" noValidate>
+          <form className="nl-form" id="nl-form" method="post" action="/forms/newsletter" noValidate>
             {' '}
             <label htmlFor="nl-email">Work email</label>{' '}
             <div className="nl-row">
@@ -23,6 +23,7 @@ export default function Newsletter() {
                 name="email"
                 type="email"
                 autoComplete="email"
+                maxLength={200}
                 placeholder="you@company.com"
                 required
               />{' '}

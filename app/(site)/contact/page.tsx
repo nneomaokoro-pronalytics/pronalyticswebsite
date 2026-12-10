@@ -145,29 +145,29 @@ export default function ContactPage() {
               </nav>
             </aside>
             <div className="msg-main">
-              <form id="contact-form" noValidate>
+              <form id="contact-form" method="post" action="/forms/contact" noValidate>
                 <p className="form-title">Tell us about your business</p>
                 <div className="fields">
                   {' '}
                   <label className="field">
                     <span>First name</span>
-                    <input name="first_name" autoComplete="given-name" required />
+                    <input name="first_name" autoComplete="given-name" maxLength={200} required />
                   </label>{' '}
                   <label className="field">
                     <span>Last name</span>
-                    <input name="last_name" autoComplete="family-name" required />
+                    <input name="last_name" autoComplete="family-name" maxLength={200} required />
                   </label>{' '}
                   <label className="field">
                     <span>Email address</span>
-                    <input name="email" type="email" autoComplete="email" required />
+                    <input name="email" type="email" autoComplete="email" maxLength={200} required />
                   </label>{' '}
                   <label className="field">
                     <span>Phone number</span>
-                    <input name="phone" type="tel" autoComplete="tel" />
+                    <input name="phone" type="tel" autoComplete="tel" maxLength={200} />
                   </label>{' '}
                   <label className="field">
                     <span>Company name</span>
-                    <input name="company" autoComplete="organization" />
+                    <input name="company" autoComplete="organization" maxLength={200} />
                   </label>{' '}
                   <label className="field">
                     <span>Inquiry type</span>
@@ -184,11 +184,11 @@ export default function ContactPage() {
                   </label>{' '}
                   <label className="field field-full">
                     <span>Subject</span>
-                    <input name="subject" />
+                    <input name="subject" maxLength={200} />
                   </label>{' '}
                   <label className="field field-full">
                     <span>How can we help?</span>
-                    <textarea name="message" rows={4} />
+                    <textarea name="message" rows={4} maxLength={5000} />
                   </label>{' '}
                 </div>
                 <p className="form-error" role="alert" hidden>
