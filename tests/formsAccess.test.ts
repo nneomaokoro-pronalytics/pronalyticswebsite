@@ -75,6 +75,20 @@ describe('submissions and subscribers access', () => {
     expect(stored.name).toBe('Ada Obi')
   })
 
+  test('an editor cannot change a subscriber address', async () => {
+    const updated = await payload.update({
+      collection: 'subscribers',
+      id: subscriber.id,
+      overrideAccess: false,
+      user: editor,
+      data: { email: 'Sub@Example.com', sourcePath: '/x' },
+    })
+    expect(updated.email).toBe('sub@example.com')
+    const stored = await payload.findByID({ collection: 'subscribers', id: subscriber.id, overrideAccess: true })
+    expect(stored.email).toBe('sub@example.com')
+    expect(stored.sourcePath).toBe('/blog')
+  })
+
   test('an editor cannot delete; an admin can', async () => {
     await expect(
       payload.delete({ collection: 'submissions', id: submission.id, overrideAccess: false, user: editor }),
