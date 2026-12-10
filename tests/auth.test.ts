@@ -113,25 +113,39 @@ describe('creating users', () => {
 
   test('rejects short password', async () => {
     const admin = await makeUser(payload, 'admin')
-    expect('short-pass1').toHaveLength(11)
-    // Where a submitted password stands (server-side bootstrap creates), it needs 12 characters.
+    expect('short-p').toHaveLength(7)
+    // Where a submitted password stands (server-side bootstrap creates), it needs 8 characters.
     await expect(
       payload.create({
         collection: 'users',
-        data: newUser('short@pronalytics.ng', 'short-pass1'),
+        data: newUser('short@pronalytics.ng', 'short-p'),
         context: { bootstrap: true },
       }),
-    ).rejects.toThrow('Password (at least 12 characters)')
+    ).rejects.toThrow('Password (at least 8 characters)')
     // So does changing your own password.
     await expect(
       payload.update({
         collection: 'users',
         id: admin.id,
-        data: { password: 'short-pass1' },
+        data: { password: 'short-p' },
         user: admin,
         overrideAccess: false,
       }),
-    ).rejects.toThrow('Password (at least 12 characters)')
+    ).rejects.toThrow('Password (at least 8 characters)')
+  })
+
+  test('accepts a password of exactly 8 characters', async () => {
+    const admin = await makeUser(payload, 'admin')
+    expect('eight-ch').toHaveLength(8)
+    await expect(
+      payload.update({
+        collection: 'users',
+        id: admin.id,
+        data: { password: 'eight-ch' },
+        user: admin,
+        overrideAccess: false,
+      }),
+    ).resolves.toMatchObject({ id: admin.id })
   })
 })
 
@@ -368,7 +382,7 @@ describe('access links', () => {
     const writer = await makeUser(payload, 'writer')
     const { token } = await issueLink(admin, writer)
     await expect(
-      payload.resetPassword({ collection: 'users', data: { token, password: 'short-pass1' }, overrideAccess: false }),
+      payload.resetPassword({ collection: 'users', data: { token, password: 'short-p' }, overrideAccess: false }),
     ).rejects.toThrow()
   })
 
