@@ -266,9 +266,15 @@ export async function _getLatestForFeed(n = 30): Promise<PostSummary[]> {
   return toSummaries(docs)
 }
 
-// Cached versions. Nothing is cached until a tag is revalidated (`revalidate: false`). Every argument is part of the
-// key, so different filters, pages and slugs never share an entry; the tags are what the revalidation hooks clear.
-const cacheOptions = (tags: string[]) => ({ tags, revalidate: false as const })
+// Cached versions. Every argument is part of the key, so different filters, pages and slugs never share an entry; the
+// tags are what the revalidation hooks clear, so an edit in the admin shows at once.
+//
+// The tags alone can't keep the pages true to the database: Next records a revalidated tag only in the server's memory
+// (the entries themselves are on disk), so a restart forgets it, and a change made outside the server (a script such as
+// cms:import-legacy, a migration, SQL) clears nothing. CACHE_SECONDS bounds how long any of that can show: an entry
+// older than it is served once more while it refreshes from the database.
+const CACHE_SECONDS = 60
+const cacheOptions = (tags: string[]) => ({ tags, revalidate: CACHE_SECONDS })
 
 // Anonymous requests choose the arguments below, and every distinct cached call is a permanent entry on disk. So the
 // cache holds only what exists: a post is cached by slug only when its slug is in the cached list of published
