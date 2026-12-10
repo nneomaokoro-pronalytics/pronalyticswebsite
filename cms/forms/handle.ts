@@ -76,7 +76,13 @@ export async function handleFormPost(request: Request, form: string, deps: Deps)
   // A missing allowed origin must not match a missing Origin header (null === null).
   if (settings.production) {
     const origin = request.headers.get('origin')
-    if (!settings.allowedOrigin || origin !== settings.allowedOrigin) return reply(403, { ok: false })
+    if (!settings.allowedOrigin || origin !== settings.allowedOrigin) {
+      payload.logger.warn(
+        { form, origin, expected: settings.allowedOrigin },
+        'Form post refused: Origin does not match',
+      )
+      return reply(403, { ok: false })
+    }
   }
 
   // The forms send text only. A file under any name is refused here, before the honeypot and Turnstile read fields.
@@ -86,9 +92,13 @@ export async function handleFormPost(request: Request, form: string, deps: Deps)
 
   const fields = fieldsFromFormData(fd)
 
-  // Honeypot: a bot filled the hidden field. Answer as a success so it learns nothing.
+  // Honeypot: a bot filled the hidden field. Answer as a success so it learns nothing. Logged (form name only) so a
+  // password manager filling the field for real visitors would show up.
   const website = fields.website
-  if (website !== undefined && website !== '') return reply(200, { ok: true })
+  if (website !== undefined && website !== '') {
+    payload.logger.info({ form }, 'Form post dropped: honeypot field filled')
+    return reply(200, { ok: true })
+  }
 
   if (settings.turnstileSecret) {
     const token = fields['cf-turnstile-response']
@@ -96,9 +106,11 @@ export async function handleFormPost(request: Request, form: string, deps: Deps)
       token: typeof token === 'string' ? token : '',
       secret: settings.turnstileSecret,
       remoteIP: request.headers.get('cf-connecting-ip') ?? undefined,
+      logger: payload.logger,
     })
     if (!ok) return reply(403, { ok: false, error: 'verification' })
   } else if (settings.production) {
+    payload.logger.error({ form }, 'Form post refused: TURNSTILE_SECRET_KEY is not set in production')
     return reply(503, { ok: false })
   }
 

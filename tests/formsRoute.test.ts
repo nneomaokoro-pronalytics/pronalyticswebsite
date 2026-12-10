@@ -127,6 +127,20 @@ describe('handleFormPost', () => {
     expect(await count('submissions')).toBe(0)
   })
 
+  test('a refused Origin is logged with the received and expected origins only', async () => {
+    const warn = vi.spyOn(payload.logger, 'warn').mockImplementation(() => {})
+    const req = post('contact', contact, {
+      origin: 'https://evil.example',
+      headers: { 'CF-Connecting-IP': '203.0.113.7' },
+    })
+    await expectJson(await handleFormPost(req, 'contact', { payload, settings: prod, verify: pass }), 403)
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(warn.mock.calls[0][0]).toEqual({ form: 'contact', origin: 'https://evil.example', expected: SITE })
+    const logged = JSON.stringify(warn.mock.calls)
+    expect(logged).not.toContain('203.0.113.7')
+    expect(logged).not.toContain('ada@example.com')
+  })
+
   test('a missing Origin in production is 403', async () => {
     const res = await handleFormPost(post('contact', contact, { origin: null }), 'contact', {
       payload,
@@ -169,6 +183,17 @@ describe('handleFormPost', () => {
     expect(await count('submissions')).toBe(0)
   })
 
+  test('a honeypot hit is logged at info with the form name only', async () => {
+    const info = vi.spyOn(payload.logger, 'info').mockImplementation(() => {})
+    const req = post('contact', { ...contact, website: 'https://spam.example' })
+    await expectJson(await handleFormPost(req, 'contact', { payload, settings: prod, verify: pass }), 200, { ok: true })
+    expect(info).toHaveBeenCalledTimes(1)
+    expect(info.mock.calls[0][0]).toEqual({ form: 'contact' })
+    const logged = JSON.stringify(info.mock.calls)
+    expect(logged).not.toContain('spam.example')
+    expect(logged).not.toContain('ada@example.com')
+  })
+
   test('a failed Turnstile check is 403 and saves nothing', async () => {
     const res = await handleFormPost(post('contact', contact), 'contact', { payload, settings: prod, verify: fail })
     await expectJson(res, 403, { ok: false, error: 'verification' })
@@ -185,6 +210,37 @@ describe('handleFormPost', () => {
     await expectJson(res, 503, { ok: false })
     expect(verify).not.toHaveBeenCalled()
     expect(await count('submissions')).toBe(0)
+  })
+
+  test('production without a Turnstile secret logs a configuration error', async () => {
+    const error = vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
+    const res = await handleFormPost(post('contact', contact), 'contact', {
+      payload,
+      settings: { ...prod, turnstileSecret: null },
+      verify: pass,
+    })
+    await expectJson(res, 503, { ok: false })
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(error.mock.calls)).toContain('TURNSTILE_SECRET_KEY')
+  })
+
+  test('a Turnstile configuration error code is logged at warn, without the token, secret or IP', async () => {
+    const warn = vi.spyOn(payload.logger, 'warn').mockImplementation(() => {})
+    const fetchImpl = async () => Response.json({ success: false, 'error-codes': ['invalid-input-secret'] })
+    const verify: typeof verifyTurnstile = (args) => verifyTurnstile({ ...args, fetchImpl: fetchImpl as typeof fetch })
+    const fields = { ...contact, 'cf-turnstile-response': 'token-abc123' }
+    const req = post('contact', fields, { headers: { 'CF-Connecting-IP': '203.0.113.7' } })
+    const settings = { ...prod, turnstileSecret: 'secret-xyz789' }
+    await expectJson(await handleFormPost(req, 'contact', { payload, settings, verify }), 403, {
+      ok: false,
+      error: 'verification',
+    })
+    expect(warn).toHaveBeenCalledTimes(1)
+    const logged = JSON.stringify(warn.mock.calls)
+    expect(logged).toContain('invalid-input-secret')
+    for (const secret of ['token-abc123', 'secret-xyz789', '203.0.113.7', 'ada@example.com']) {
+      expect(logged).not.toContain(secret)
+    }
   })
 
   test("the token and the visitor's IP reach the verifier", async () => {
@@ -352,6 +408,28 @@ describe('verifyTurnstile', () => {
     expect(await verifyTurnstile({ ...args, fetchImpl: answer({ success: false }) as typeof fetch })).toBe(false)
     expect(await verifyTurnstile({ ...args, fetchImpl: answer({ success: 'true' }) as typeof fetch })).toBe(false)
     expect(await verifyTurnstile({ ...args, fetchImpl: answer({}) as typeof fetch })).toBe(false)
+  })
+
+  test('logs configuration error codes at warn and other codes at info', async () => {
+    const logger = { warn: vi.fn(), info: vi.fn() }
+    for (const code of ['missing-input-secret', 'invalid-input-secret']) {
+      const fetchImpl = answer({ success: false, 'error-codes': [code] }) as typeof fetch
+      expect(await verifyTurnstile({ ...args, fetchImpl, logger })).toBe(false)
+    }
+    expect(logger.warn).toHaveBeenCalledTimes(2)
+    expect(logger.info).not.toHaveBeenCalled()
+
+    logger.warn.mockClear()
+    const fetchImpl = answer({ success: false, 'error-codes': ['timeout-or-duplicate'] }) as typeof fetch
+    expect(await verifyTurnstile({ ...args, fetchImpl, logger })).toBe(false)
+    expect(logger.warn).not.toHaveBeenCalled()
+    expect(logger.info).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(logger.info.mock.calls)).toContain('timeout-or-duplicate')
+
+    logger.info.mockClear()
+    expect(await verifyTurnstile({ ...args, fetchImpl: answer({ success: true }) as typeof fetch, logger })).toBe(true)
+    expect(logger.warn).not.toHaveBeenCalled()
+    expect(logger.info).not.toHaveBeenCalled()
   })
 
   test('posts the secret, the token and the IP as form data to siteverify', async () => {
