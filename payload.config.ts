@@ -42,6 +42,9 @@ export default buildConfig({
   ...(serverURL ? { cors: [serverURL], csrf: [serverURL] } : {}),
   db: postgresAdapter({
     pool: { connectionString: process.env.DATABASE_URL },
+    // UUIDv7 keys: they don't reveal how many rows exist or let anyone guess the next one, and they still sort
+    // by creation time, which keeps the primary-key indexes compact.
+    idType: 'uuidv7',
     // Dev and tests sync the schema directly; production runs the committed migrations.
     push: process.env.NODE_ENV !== 'production',
     migrationDir: 'migrations',

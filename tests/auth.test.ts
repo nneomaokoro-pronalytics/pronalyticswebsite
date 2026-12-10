@@ -28,8 +28,8 @@ async function issueLink(admin: User, target: User): Promise<{ url: string; kind
   return { ...body, token: body.url.split('/').pop() as string }
 }
 
-async function readSessions(id: number): Promise<unknown[]> {
-  const raw = await payload.db.findOne<{ id: number; sessions?: unknown[] }>({
+async function readSessions(id: string): Promise<unknown[]> {
+  const raw = await payload.db.findOne<{ id: string; sessions?: unknown[] }>({
     collection: 'users',
     where: { id: { equals: id } },
   })
