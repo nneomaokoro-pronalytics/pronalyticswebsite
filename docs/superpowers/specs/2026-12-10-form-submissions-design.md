@@ -58,7 +58,7 @@ Both collections sit in the admin group **Inbox**.
 | `sourcePath` | text | Path of the page the form was on |
 | `utm` | group: `source`, `medium`, `campaign` (text) | From the page URL's `utm_*` parameters, when present |
 | `status` | select: `new`, `contacted`, `closed`; required; default `new` | The queue |
-| `owner` | relationship to `users` | `filterOptions` limits it to editors and admins |
+| `owner` | relationship to `users` | `filterOptions` limits it to editors and admins. Users' read access widens so editors can read editors' and admins' records (writers still read only themselves), otherwise an editor's picker would list only themselves |
 | `notes` | textarea | Internal |
 
 - Every field from `form` to `utm` is server-only: field access `create` and `update` return false, as Posts' server-only fields do. Only `status`, `owner` and `notes` can be edited in the admin.
@@ -110,13 +110,13 @@ Every response is JSON with `Cache-Control: no-store`.
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Renders the widget (public) |
 | `TURNSTILE_SECRET_KEY` | Verifies tokens (secret) |
 
-`.env.example` ships Cloudflare's documented always-pass test keys (site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`; confirm against Cloudflare's docs while implementing), so dev runs the same verification code with no Cloudflare account. Production uses a Turnstile widget created for `pronalytics.ng`.
+`.env.example` ships Cloudflare's documented always-pass test keys (site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`; confirm against Cloudflare's docs while implementing), so dev runs the same verification code with no Cloudflare account. Production uses a Turnstile widget created for `pronalytics.ng`. The `(site)` pages are prerendered and Next inlines `NEXT_PUBLIC_*` at build time, so the site key goes into the Dockerfile's build args and `.do/app.yaml` with `RUN_AND_BUILD_TIME`, like `NEXT_PUBLIC_SERVER_URL`.
 
 ## Changes to the forms
 
 ### Shared pieces
 
-- `components/forms/FormGuard.tsx`: renders the honeypot (`name="website"`, visually hidden, `tabIndex={-1}`, `autoComplete="off"`, `aria-hidden`) and a Turnstile widget (`class="cf-turnstile"`, `data-sitekey`, `data-appearance="interaction-only"`), and loads `https://challenges.cloudflare.com/turnstile/v0/api.js` with `next/script`. The widget adds its token as a hidden field in the form. Each form includes `<FormGuard />` inside its `<form>`. The site sets no Content Security Policy, so nothing else needs to allow Cloudflare's script.
+- `components/forms/FormGuard.tsx`: renders the honeypot (`name="website"`, visually hidden, `tabIndex={-1}`, `autoComplete="off"`, `aria-hidden`) and a Turnstile widget (`class="cf-turnstile"`, `data-sitekey`, `data-appearance="interaction-only"`), and loads `https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` with `next/script`, rendering the widget explicitly (implicit rendering misses widgets added after a client-side navigation). The widget adds its token as a hidden field in the form. Each form includes `<FormGuard />` inside its `<form>`. The site sets no Content Security Policy, so nothing else needs to allow Cloudflare's script.
 - `components/forms/post-form.js`: a plain-JS module the page scripts can import. `postForm(form, url)` builds `FormData` from the form, adds `source_path` and any `utm_*` values from `location`, posts it, and resolves to `{ ok, errors }` (a network error resolves to `{ ok: false }`). When the answer is not ok it calls `turnstile.reset()` on the form's widget, because tokens are single-use.
 
 ### Contact (`/contact`)
