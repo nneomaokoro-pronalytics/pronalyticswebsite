@@ -157,6 +157,10 @@ html.px-lock{overflow:hidden}
   .px-header *,.px-header,.px-mobile,.px-mobile *{transition:none!important}
 }
 
+/* ===== forms ===== */
+/* the honeypot (components/forms/FormGuard): out of sight and out of reach, but still in the form for bots */
+.px-hp{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+
 /* menu-open: keep bar (logo + close) above the overlay */
 
 /* touch of gold: key phrase in each hero headline */

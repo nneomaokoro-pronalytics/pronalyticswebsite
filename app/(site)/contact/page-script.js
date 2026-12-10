@@ -1,4 +1,6 @@
 // The page's own behaviour, ported as-is from the static site. Runs once in the browser.
+import { postForm } from '@/components/forms/post-form';
+
 export default function run() {
 // Shared behaviour for contact page variants: mobile menu + form handling.
 (() => {
@@ -18,11 +20,10 @@ export default function run() {
     });
   }
 
-  // TODO: set FORM_ENDPOINT to the real handler
-  const FORM_ENDPOINT = '';
   const form = document.getElementById('contact-form');
   if (!form) return;
   const err = form.querySelector('.form-error');
+  const errText = err.textContent;
   const done = document.querySelector('.form-done');
 
   form.addEventListener('submit', async e => {
@@ -33,24 +34,29 @@ export default function run() {
       el.closest('.field').classList.toggle('invalid', bad);
       if (bad) ok = false;
     });
+    err.textContent = errText;
     err.hidden = ok;
     if (!ok) { form.querySelector('.invalid input, .invalid select').focus(); return; }
 
     const btn = form.querySelector('button[type=submit]');
     const label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Sending...';
-    try {
-      if (FORM_ENDPOINT) {
-        const res = await fetch(FORM_ENDPOINT, { method: 'POST', headers: { Accept: 'application/json' }, body: new FormData(form) });
-        if (!res.ok) throw new Error();
-      }
+    const res = await postForm(form, '/forms/contact');
+    if (res.ok) {
       form.hidden = true;
       done.hidden = false;
-    } catch {
-      btn.disabled = false; btn.textContent = label;
-      err.textContent = 'Something went wrong. Please try again or email info@pronalytics.ng.';
-      err.hidden = false;
+      return;
     }
+    btn.disabled = false; btn.textContent = label;
+    if (res.errors) {
+      // An error key may have no input of its own (the joined name comes back as `name`): the message still shows.
+      const fields = Object.keys(res.errors).map(k => form.querySelector(`[name="${CSS.escape(k)}"]`)?.closest('.field')).filter(Boolean);
+      fields.forEach(f => f.classList.add('invalid'));
+      fields[0]?.querySelector('input, select, textarea').focus();
+    } else {
+      err.textContent = 'Something went wrong. Please try again or email info@pronalytics.ng.';
+    }
+    err.hidden = false;
   });
   form.addEventListener('input', e => e.target.closest('.field')?.classList.remove('invalid'));
 })();

@@ -1,4 +1,6 @@
 import type { Metadata } from 'next'
+import FormGuard from '@/components/forms/FormGuard'
+import { INQUIRY_TYPES } from '@/cms/forms/options'
 import Runtime from './runtime'
 import './page.css'
 // Shared styles load after the page's own, as on the static site, so they win ties.
@@ -174,14 +176,9 @@ export default function ContactPage() {
                         <option value="" disabled>
                           Select one
                         </option>
-                        <option>Compliance readiness</option>
-                        <option>E-invoicing</option>
-                        <option>Tax compliance</option>
-                        <option>AML and KYC</option>
-                        <option>Audit support</option>
-                        <option>Training</option>
-                        <option>Technical partnership</option>
-                        <option>Something else</option>
+                        {INQUIRY_TYPES.map((type) => (
+                          <option key={type}>{type}</option>
+                        ))}
                       </select>
                     </span>
                   </label>{' '}
@@ -197,6 +194,7 @@ export default function ContactPage() {
                 <p className="form-error" role="alert" hidden>
                   Please fill in your name, a valid email address and an inquiry type.
                 </p>
+                <FormGuard />
                 <div className="form-actions">
                   {' '}
                   <button className="btn" type="submit">
