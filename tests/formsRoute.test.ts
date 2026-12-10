@@ -1,9 +1,21 @@
 import type { Payload } from 'payload'
-import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { POST } from '@/app/(site)/forms/[form]/route'
 import { formSettingsFromEnv, handleFormPost, type FormSettings } from '@/cms/forms/handle'
 import { verifyTurnstile } from '@/cms/forms/turnstile'
 import { getTestPayload, resetDb } from './helpers'
+
+// getPayload passes through to Payload unless a test sets `failGetPayload`, to exercise the route's own 500.
+const state = vi.hoisted(() => ({ failGetPayload: false }))
+vi.mock('payload', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('payload')>()
+  return {
+    ...actual,
+    getPayload: (...args: Parameters<typeof actual.getPayload>) =>
+      state.failGetPayload ? Promise.reject(new Error('database unreachable')) : actual.getPayload(...args),
+  }
+})
 
 const SITE = 'https://pronalytics.ng'
 const prod: FormSettings = { production: true, allowedOrigin: SITE, turnstileSecret: 's' }
@@ -43,6 +55,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await resetDb(payload)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  state.failGetPayload = false
 })
 
 const count = async (collection: 'submissions' | 'subscribers') => (await payload.count({ collection })).totalDocs
@@ -251,8 +268,54 @@ describe('handleFormPost', () => {
     const res = await handleFormPost(post('contact', contact), 'contact', { payload, settings: prod, verify: pass })
     await expectJson(res, 500, { ok: false })
     expect(log).toHaveBeenCalled()
-    create.mockRestore()
-    log.mockRestore()
+    expect(create).toHaveBeenCalled()
+  })
+
+  test('an email Payload would reject is 400 and saves nothing', async () => {
+    const res = await handleFormPost(post('contact', { ...contact, email: 'a..b@x.com' }), 'contact', {
+      payload,
+      settings: prod,
+      verify: pass,
+    })
+    const json = await expectJson(res, 400)
+    expect(json.errors.email).toEqual(expect.any(String))
+    expect(await count('submissions')).toBe(0)
+  })
+
+  test('a file part under any name is 400, before the honeypot and Turnstile', async () => {
+    for (const key of ['attachment', 'website', 'cf-turnstile-response']) {
+      const verify = vi.fn(pass)
+      const fd = new FormData()
+      for (const [k, value] of Object.entries(contact)) if (k !== key) fd.append(k, value)
+      fd.append(key, new Blob(['x'], { type: 'text/plain' }), 'x.txt')
+      const res = await handleFormPost(post('contact', {}, { body: fd }), 'contact', { payload, settings: prod, verify })
+      const json = await expectJson(res, 400)
+      expect(json.ok, key).toBe(false)
+      expect(json.errors[key], key).toEqual(expect.any(String))
+      expect(verify, key).not.toHaveBeenCalled()
+    }
+    expect(await count('submissions')).toBe(0)
+  })
+
+  test('a urlencoded body with a charset is saved', async () => {
+    const req = post('contact', {}, {
+      headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+      body: new URLSearchParams(contact).toString(),
+    })
+    await expectJson(await handleFormPost(req, 'contact', { payload, settings: prod, verify: pass }), 200, { ok: true })
+    const { docs } = await payload.find({ collection: 'submissions', overrideAccess: true })
+    expect(docs).toHaveLength(1)
+    expect(docs[0]).toMatchObject({ form: 'contact', name: 'Ada Obi', utm: { campaign: 'launch' } })
+  })
+})
+
+describe('POST /forms/[form]', () => {
+  test('a failure to start Payload answers JSON 500 with no-store', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    state.failGetPayload = true
+    const res = await POST(post('contact', contact), { params: Promise.resolve({ form: 'contact' }) })
+    await expectJson(res, 500, { ok: false })
+    expect(log).toHaveBeenCalled()
   })
 })
 

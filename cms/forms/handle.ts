@@ -79,6 +79,11 @@ export async function handleFormPost(request: Request, form: string, deps: Deps)
     if (!settings.allowedOrigin || origin !== settings.allowedOrigin) return reply(403, { ok: false })
   }
 
+  // The forms send text only. A file under any name is refused here, before the honeypot and Turnstile read fields.
+  for (const [key, value] of fd.entries()) {
+    if (typeof value !== 'string') return reply(400, { ok: false, errors: { [key]: 'Enter text only.' } })
+  }
+
   const fields = fieldsFromFormData(fd)
 
   // Honeypot: a bot filled the hidden field. Answer as a success so it learns nothing.

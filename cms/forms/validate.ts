@@ -23,7 +23,11 @@ type Result =
   | { ok: true; kind: 'subscriber'; data: SubscriberInput }
   | { ok: false; errors: Record<string, string> }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// The same pattern Payload's `email` field validates with (payload 3.95.0, dist/fields/validations.js), so an address
+// accepted here never fails at save. Mirrored rather than imported: Payload's validator needs a request to run.
+// Re-check it on every Payload upgrade.
+const EMAIL =
+  /^(?!.*\.\.)[\w!#$%&'*+/=?^`{|}~-](?:[\w!#$%&'*+/=?^`{|}~.-]*[\w!#$%&'*+/=?^`{|}~-])?@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}$/i
 
 export function fieldsFromFormData(fd: FormData): FieldValues {
   const fields: FieldValues = {}

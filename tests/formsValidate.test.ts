@@ -76,6 +76,15 @@ describe('validateForm', () => {
     }
   })
 
+  test("email format matches Payload's email field, so nothing that passes here fails at save", () => {
+    for (const email of ['a..b@x.com', 'a@x.c', 'a.@x.com', 'josé@x.com', 'a@x_y.com', 'a@-x.com', '"a"@x.com']) {
+      expect(errorsOf(validateForm('newsletter', { email }))?.email, email).toBeDefined()
+    }
+    for (const email of ['user.name+alias@example.co.uk', 'user-name@ex--ample.org', 'A@Sub.Example.COM']) {
+      expect(validateForm('newsletter', { email }).ok, email).toBe(true)
+    }
+  })
+
   test('lengths are capped', () => {
     const base = { name: 'Ada', email: 'ada@example.com' }
     expect(errorsOf(validateForm('e-invoicing', { ...base, name: 'a'.repeat(201) }))?.name).toBeDefined()
