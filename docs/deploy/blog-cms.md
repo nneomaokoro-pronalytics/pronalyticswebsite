@@ -72,7 +72,7 @@ Then:
    npm run cms:create-admin -- <email> "<name>"
    ```
 
-   It prints a one-time invite link. Send it to that person through any channel; they open it, set their own password (at least 12 characters) and land in the admin. The command refuses to run once any admin exists. The link is valid for 48 hours; if it lapses, an admin can issue a new one from `/admin` (or, if nobody can sign in yet, delete the unused user row and run the command again).
+   It prints a one-time invite link. Send it to that person through any channel; they open it, set their own password (at least 8 characters) and land in the admin. The command refuses to run once any admin exists. The link is valid for 48 hours; if it lapses, an admin can issue a new one from `/admin` (or, if nobody can sign in yet, delete the unused user row and run the command again).
 
 ## 4. Cloudflare
 

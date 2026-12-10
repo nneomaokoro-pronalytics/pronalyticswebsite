@@ -21,7 +21,7 @@ import { accessLinkEndpoint } from '@/cms/endpoints/accessLink'
 import type { User } from '@/payload-types'
 
 export const EMAIL_DOMAIN = '@pronalytics.ng'
-export const MIN_PASSWORD_LENGTH = 12
+export const MIN_PASSWORD_LENGTH = 8
 
 function passwordError(password: unknown): ValidationError | null {
   if (typeof password !== 'string' || password.length >= MIN_PASSWORD_LENGTH) return null
@@ -55,7 +55,7 @@ const readUsers: Access = ({ req: { user } }) => {
   return user ? { id: { equals: user.id } } : false
 }
 
-// Company addresses only, and passwords of at least 12 characters wherever one is set (create, or a
+// Company addresses only, and passwords of at least 8 characters wherever one is set (create, or a
 // password change through update). Password resets are checked in `guardOperations`, because resetPassword
 // hands this hook the stored user rather than the new password, and resetPassword never sets `data.password`,
 // so the own-password rule below doesn't touch it.
