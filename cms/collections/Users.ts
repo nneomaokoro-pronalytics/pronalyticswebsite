@@ -44,6 +44,16 @@ const adminOrSelf: Access = ({ req: { user } }) => {
   return user ? { id: { equals: user.id } } : false
 }
 
+// Reading is wider than editing: editors also see editors and admins, so the owner picker on a form submission
+// can list them. Writers still see only themselves.
+const readUsers: Access = ({ req: { user } }) => {
+  if (hasRole(user, 'admin')) return true
+  if (hasRole(user, 'editor') && user) {
+    return { or: [{ id: { equals: user.id } }, { role: { in: ['editor', 'admin'] } }] }
+  }
+  return user ? { id: { equals: user.id } } : false
+}
+
 // Company addresses only, and passwords of at least 12 characters wherever one is set (create, or a
 // password change through update). Password resets are checked in `guardOperations`, because resetPassword
 // hands this hook the stored user rather than the new password, and resetPassword never sets `data.password`,
@@ -209,7 +219,7 @@ export const Users: CollectionConfig = {
   access: {
     create: isAdmin,
     delete: isAdmin,
-    read: adminOrSelf,
+    read: readUsers,
     update: adminOrSelf,
     unlock: isAdmin,
   },

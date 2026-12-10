@@ -8,6 +8,8 @@ import { fileURLToPath } from 'url'
 import { Categories } from './cms/collections/Categories'
 import { Media } from './cms/collections/Media'
 import { Posts } from './cms/collections/Posts'
+import { Submissions } from './cms/collections/Submissions'
+import { Subscribers } from './cms/collections/Subscribers'
 import { Tags } from './cms/collections/Tags'
 import { Users } from './cms/collections/Users'
 import { jobsConfig } from './cms/jobs'
@@ -28,7 +30,7 @@ export default buildConfig({
     },
   },
   // Posts last: tests/helpers.ts resetDb deletes in reverse order, and posts reference the others.
-  collections: [Users, Media, Categories, Tags, Posts],
+  collections: [Users, Media, Categories, Tags, Submissions, Subscribers, Posts],
   editor: lexicalEditor(),
   jobs: jobsConfig,
   plugins: [...storagePlugins()],
