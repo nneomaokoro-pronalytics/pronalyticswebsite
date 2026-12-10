@@ -15,7 +15,8 @@
     "generate:importmap": "payload generate:importmap",
     "test": "vitest run",
     "cms:create-admin": "payload run scripts/create-admin.ts",
-    "cms:seed-demo": "payload run scripts/seed-demo.ts"
+    "cms:seed-demo": "payload run scripts/seed-demo.ts",
+    "cms:import-legacy": "payload run scripts/import-legacy-blog.ts"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.95.0",
@@ -24,6 +25,7 @@
     "@payloadcms/storage-s3": "3.95.0",
     "@payloadcms/ui": "3.95.0",
     "graphql": "^16.8.1",
+    "happy-dom": "^20.14.6",
     "jose": "5.10.0",
     "next": "^16.4.5",
     "payload": "3.95.0",
