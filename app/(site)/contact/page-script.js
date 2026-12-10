@@ -52,7 +52,7 @@ export default function run() {
       // An error key may have no input of its own (the joined name comes back as `name`): the message still shows.
       const fields = Object.keys(res.errors).map(k => form.querySelector(`[name="${CSS.escape(k)}"]`)?.closest('.field')).filter(Boolean);
       fields.forEach(f => f.classList.add('invalid'));
-      fields[0]?.querySelector('input, select, textarea').focus();
+      form.querySelector('.invalid input, .invalid select, .invalid textarea')?.focus();
     } else {
       err.textContent = 'Something went wrong. Please try again or email info@pronalytics.ng.';
     }

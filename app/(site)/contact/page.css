@@ -118,7 +118,7 @@ html,body{overflow-x:clip}
 .select::after{content:"";position:absolute;right:4px;top:45%;width:7px;height:7px;border-right:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);transform:translateY(-50%) rotate(45deg);pointer-events:none}
 .select select{cursor:pointer}
 .select select:invalid{color:var(--faint)}
-.field.invalid input,.field.invalid select{border-bottom-color:var(--danger)}
+.field.invalid input,.field.invalid select,.field.invalid textarea{border-bottom-color:var(--danger)}
 .form-error{margin-top:20px;color:var(--danger);font-size:.875rem}
 .form-actions{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:36px}
 .form-actions small{color:var(--faint);font-size:.8125rem}

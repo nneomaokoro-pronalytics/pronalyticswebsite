@@ -14,7 +14,10 @@ const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?ren
 export default function FormGuard() {
   const box = useRef<HTMLDivElement>(null)
 
-  // Runs when the script loads and on every mount (onReady), and on mount when the script came earlier: render once.
+  // Called from several places, and draws the widget only once: on mount (script already there), from onReady (first
+  // load, and every mount once next/script has the script) and from onLoad. onLoad is what catches a form that mounts
+  // while the script is still loading after a client-side navigation: next/script then chains only onLoad, and the
+  // onReady it calls on load belongs to the first, unmounted form.
   const render = () => {
     const el = box.current
     if (!SITE_KEY || !el || !window.turnstile || el.dataset.widgetId) return
@@ -27,7 +30,9 @@ export default function FormGuard() {
     render()
     return () => {
       const id = el?.dataset.widgetId
-      if (id) window.turnstile?.remove(id)
+      if (!el || !id) return
+      window.turnstile?.remove(id)
+      delete el.dataset.widgetId
     }
   }, [])
 
@@ -37,7 +42,7 @@ export default function FormGuard() {
       {SITE_KEY && (
         <>
           <div ref={box} className="px-turnstile" />
-          <Script src={TURNSTILE_SRC} onReady={render} />
+          <Script src={TURNSTILE_SRC} onReady={render} onLoad={render} />
         </>
       )}
     </>
