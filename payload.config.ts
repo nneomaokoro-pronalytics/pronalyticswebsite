@@ -22,7 +22,9 @@ export default buildConfig({
   admin: {
     user: Users.slug,
     importMap: { baseDir: dirname },
-    components: { beforeDashboard: ['/cms/admin/AwaitingReview#AwaitingReview'] },
+    components: {
+      beforeDashboard: ['/cms/admin/AwaitingReview#AwaitingReview', '/cms/admin/NewSubmissions#NewSubmissions'],
+    },
     // Dates in the admin, the schedule-publish picker included, are entered and shown in Lagos time.
     timezones: {
       supportedTimezones: [{ label: 'Lagos (WAT)', value: 'Africa/Lagos' }],

@@ -17,6 +17,7 @@ import { UploadFeatureClient as UploadFeatureClient_e70f5e05f09f93e00b997edb1ef0
 import { BlockquoteFeatureClient as BlockquoteFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { HeadingFeatureClient as HeadingFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { AwaitingReview as AwaitingReview_7d6ba47275391bf1f3f83be39fb50c24 } from '../../../cms/admin/AwaitingReview'
+import { NewSubmissions as NewSubmissions_ee44554c22c1742043cbdd0f62cebf63 } from '../../../cms/admin/NewSubmissions'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 
 /** @type import('payload').ImportMap */
@@ -40,5 +41,6 @@ export const importMap = {
   "@payloadcms/richtext-lexical/client#BlockquoteFeatureClient": BlockquoteFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#HeadingFeatureClient": HeadingFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "/cms/admin/AwaitingReview#AwaitingReview": AwaitingReview_7d6ba47275391bf1f3f83be39fb50c24,
+  "/cms/admin/NewSubmissions#NewSubmissions": NewSubmissions_ee44554c22c1742043cbdd0f62cebf63,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1
 }
