@@ -1,20 +1,43 @@
 {
   "name": "pronalytics-website",
   "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.22.3"
+  },
   "scripts": {
-    "dev": "bun --bun next dev",
-    "build": "bun --bun next build",
-    "start": "bun --bun next start"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "payload": "payload",
+    "migrate": "payload migrate",
+    "generate:types": "payload generate:types",
+    "generate:importmap": "payload generate:importmap",
+    "test": "vitest run",
+    "cms:create-admin": "payload run scripts/create-admin.ts",
+    "cms:seed-demo": "payload run scripts/seed-demo.ts"
   },
   "dependencies": {
-    "next": "^16.4.4",
+    "@payloadcms/db-postgres": "3.95.0",
+    "@payloadcms/next": "3.95.0",
+    "@payloadcms/richtext-lexical": "3.95.0",
+    "@payloadcms/storage-s3": "3.95.0",
+    "@payloadcms/ui": "3.95.0",
+    "graphql": "^16.8.1",
+    "jose": "5.10.0",
+    "next": "^16.4.5",
+    "payload": "3.95.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "typescript": "^5"
+    "dotenv": "^18.0.10",
+    "typescript": "^6.0.3",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^5"
   }
 }

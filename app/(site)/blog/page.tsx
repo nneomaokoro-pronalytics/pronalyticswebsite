@@ -1,33 +1,110 @@
 import type { Metadata } from 'next'
+import { notFound } from 'next/navigation'
+import BlogSearch from '@/components/blog/BlogSearch'
+import CategoryArt from '@/components/blog/CategoryArt'
+import ClosingCta from '@/components/blog/ClosingCta'
+import Newsletter from '@/components/blog/Newsletter'
+import Pager from '@/components/blog/Pager'
+import PostCard from '@/components/blog/PostCard'
+import { formatDate } from '@/cms/format'
+import { getActiveCategories, getActiveCategoryBySlug, getPostList, getTagBySlug } from '@/cms/queries'
+import { parsePage } from '@/cms/search'
+import { BLOG_DESCRIPTION } from '@/cms/site'
 import Runtime from './runtime'
 import './page.css'
 // Shared styles load after the page's own, as on the static site, so they win ties.
 import '@/app/globals.css'
 
-export const metadata: Metadata = {
-  title: { absolute: 'News & Insights on Compliance, E-Invoicing and Tax' },
-  description:
-    'News and insights on compliance, e-invoicing and tax. Follow NRS mandates, VAT deadlines and audit rules, with what each change means for your business.',
-  keywords: [
-    'e-invoicing and tax compliance news',
-    'NRS updates',
-    'VAT news Nigeria',
-    'e-invoicing insights',
-    'tax compliance guides',
-    'audit and compliance articles',
-  ],
-  alternates: { canonical: '/blog' },
-  openGraph: {
-    siteName: 'Pronalytics',
-    type: 'website',
-    title: 'News & Insights on Compliance, E-Invoicing and Tax',
-    description:
-      'News and insights on compliance, e-invoicing and tax. Follow NRS mandates, VAT deadlines and audit rules, with what each change means for your business.',
-    url: '/blog',
-  },
+type SearchParams = Promise<Record<string, string | string[] | undefined>>
+
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
+
+// The blog URL with the same category and search, and no tag.
+function withoutTag(category: string, q: string) {
+  const qs = new URLSearchParams()
+  if (category) qs.set('category', category)
+  if (q.trim()) qs.set('q', q)
+  return qs.size ? `/blog?${qs}` : '/blog'
 }
 
-export default function NewsPage() {
+const TITLE = 'News & Insights on Compliance, E-Invoicing and Tax'
+const DESCRIPTION = BLOG_DESCRIPTION
+
+// The category and tag filters, checked against what exists. An unknown one is a 404 (`known` is false), so a
+// made-up value never reaches the cache, the canonical URL or the page.
+async function readFilters(sp: Awaited<SearchParams>) {
+  const category = first(sp.category)
+  const tag = first(sp.tag)
+  const [categoryDoc, tagDoc] = await Promise.all([
+    category ? getActiveCategoryBySlug(category) : null,
+    tag ? getTagBySlug(tag) : null,
+  ])
+  const known = (!category || Boolean(categoryDoc)) && (!tag || Boolean(tagDoc))
+  return { category, tag, categoryDoc, tagDoc, known }
+}
+
+export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
+  const sp = await searchParams
+  const { category, categoryDoc, known } = await readFilters(sp)
+  // The page 404s; this is the 404's metadata (matching app/(site)/not-found.tsx).
+  if (!known) return { title: { absolute: 'Page not found | Pronalytics' }, robots: { index: false, follow: true } }
+  const page = parsePage(sp.page)
+  const noindex = Boolean(first(sp.q) || first(sp.tag))
+
+  const qs = new URLSearchParams()
+  if (category) qs.set('category', category)
+  if (page > 1) qs.set('page', String(page))
+  const canonical = qs.size ? `/blog?${qs}` : '/blog'
+
+  const description = categoryDoc?.description || DESCRIPTION
+
+  return {
+    title: { absolute: TITLE },
+    description,
+    keywords: [
+      'e-invoicing and tax compliance news',
+      'NRS updates',
+      'VAT news Nigeria',
+      'e-invoicing insights',
+      'tax compliance guides',
+      'audit and compliance articles',
+    ],
+    alternates: { canonical },
+    ...(noindex ? { robots: { index: false, follow: true } } : {}),
+    openGraph: {
+      siteName: 'Pronalytics',
+      type: 'website',
+      title: TITLE,
+      description,
+      url: canonical,
+    },
+  }
+}
+
+export default async function NewsPage({ searchParams }: { searchParams: SearchParams }) {
+  const sp = await searchParams
+  const { category, tag, tagDoc, known } = await readFilters(sp)
+  if (!known) notFound()
+  const q = first(sp.q)
+  const page = parsePage(sp.page)
+
+  const [list, categories] = await Promise.all([
+    getPostList({ category: category || undefined, tag: tag || undefined, q: q || undefined, page }),
+    getActiveCategories(),
+  ])
+  const { docs, featured, totalPages, totalDocs } = list
+  if (page > totalPages && totalDocs > 0) notFound()
+
+  const filtered = Boolean(category || tag || q.trim())
+  const noPosts = totalDocs === 0 && !filtered
+  const noMatch = totalDocs === 0 && filtered
+  // A search can sit on top of a category or tag; the search is what found nothing, so it speaks first.
+  const emptyText = q.trim()
+    ? 'No articles match your search. Try other words, or browse the latest across all topics.'
+    : tag
+      ? 'Nothing published with this tag yet. Browse the latest across all topics, or search for what you need.'
+      : 'Nothing published in this category yet. Browse the latest across all topics, or search for what you need.'
+
   return (
     <>
       <main>
@@ -77,83 +154,85 @@ export default function NewsPage() {
         <section className="wrap search-sec">
           <p className="filters-intro">Filter by what you are responsible for.</p>
           <div className="find-row">
-            <form className="search" role="search" data-no-submit="">
-              {' '}
-              <label className="search-box">
-                {' '}
-                <svg
-                  viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
+            <BlogSearch initialQ={q} />
+            <div className="chips" role="group" aria-label="Filter articles by category" id="chips">
+              <a className="chip" href="/blog" aria-current={!category ? 'true' : undefined}>
+                All
+              </a>
+              {categories.map((c) => (
+                <a
+                  key={c.id}
+                  className="chip"
+                  href={`/blog?category=${encodeURIComponent(c.slug)}`}
+                  aria-current={c.slug === category ? 'true' : undefined}
+                  title={c.description || undefined}
                 >
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m20 20-4-4" />
-                </svg>{' '}
-                <input
-                  id="q"
-                  type="search"
-                  placeholder="Search 400+ articles on compliance, tax and e-invoicing (try a deadline, a form name or a tax type)"
-                  aria-label="Search articles"
-                  autoComplete="off"
-                />{' '}
-              </label>{' '}
-            </form>
-            <div className="chips" role="group" aria-label="Filter articles by category" id="chips"></div>
+                  {c.name}
+                </a>
+              ))}
+            </div>
           </div>
+          {tag && tagDoc && (
+            <p className="tag-pill">
+              Tagged: <b>{tagDoc.name}</b>
+              <a href={withoutTag(category, q)} aria-label="Remove tag filter">
+                &times;
+              </a>
+            </p>
+          )}
         </section>
 
         {/* Section 2: Featured */}
-        <section className="wrap" id="featured-sec">
-          {' '}
-          <a className="featured rv" href="#">
+        {featured && (
+          <section className="wrap" id="featured-sec">
             {' '}
-            <div className="featured-media">
-              <img
-                src="/assets/hero-advisor.jpg"
-                alt="A compliance specialist in the office"
-                width="1800"
-                height="1200"
-              />
-            </div>
-            <div className="featured-body">
-              <div className="featured-label">
-                <span className="kicker">Latest</span>
-                <span className="tag">E-Invoicing</span>
+            <a className="featured rv" href={`/blog/${featured.slug}`}>
+              {' '}
+              <div className="featured-media">
+                {featured.cover ? (
+                  <img
+                    src={featured.cover.url}
+                    srcSet={featured.cover.srcSet}
+                    sizes={featured.cover.srcSet ? '(max-width: 960px) 100vw, 700px' : undefined}
+                    alt={featured.cover.alt}
+                    width={featured.cover.width || undefined}
+                    height={featured.cover.height || undefined}
+                  />
+                ) : (
+                  <CategoryArt theme={featured.category.theme} icon={featured.category.icon} />
+                )}
               </div>
-              <h2>NRS e-invoicing: what changes for mid-sized businesses, and when to start preparing</h2>
-              <p className="stand">
-                Real-time invoice validation is moving beyond the largest taxpayers. Here is what the rollout asks of
-                finance teams, the systems work it implies, and a realistic timeline for getting ready.
-              </p>
-              <div className="meta">
-                <span>28 Nov 2026</span>
-                <i></i>
-                <span>8 min read</span>
+              <div className="featured-body">
+                <div className="featured-label">
+                  <span className="kicker">Latest</span>
+                  <span className="tag">{featured.category.name}</span>
+                </div>
+                <h2>{featured.title}</h2>
+                <p className="stand">{featured.excerpt}</p>
+                <div className="meta">
+                  {featured.publishedAt && <span>{formatDate(featured.publishedAt)}</span>}
+                  <i></i>
+                  <span>{featured.readingTime} min read</span>
+                </div>{' '}
+                <span className="flink">
+                  Read article{' '}
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M5 12h14M13 6l6 6-6 6" />
+                  </svg>
+                </span>{' '}
               </div>{' '}
-              <span className="flink">
-                Read article{' '}
-                <svg
-                  viewBox="0 0 24 24"
-                  width="18"
-                  height="18"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              </span>{' '}
-            </div>{' '}
-          </a>{' '}
-        </section>
+            </a>{' '}
+          </section>
+        )}
 
         {/* Filters + grid */}
         <section
@@ -161,133 +240,49 @@ export default function NewsPage() {
           id="articles"
           style={{ paddingTop: 'clamp(40px,5vw,72px)', paddingBottom: 'var(--sec)' }}
         >
-          <div className="grid" id="grid" aria-live="polite"></div>
-          <div className="empty" id="empty" hidden>
-            <p id="empty-text">
-              Nothing published in this category yet. Browse the latest across all topics, or search for what you need.
-            </p>
-            <div className="actions">
-              {' '}
-              <button className="btn" type="button" id="show-all">
-                Browse the latest
-              </button>{' '}
-              <button className="btn btn-ghost" type="button" id="focus-search">
-                Search articles
-              </button>{' '}
+          {docs.length > 0 && (
+            <div className="grid" id="grid" aria-live="polite">
+              {docs.map((post, i) => (
+                <PostCard key={post.id} post={post} index={i} />
+              ))}
             </div>
-          </div>
-
-          <nav className="pager" aria-label="Pagination" id="pager">
-            <p className="count">
-              Page <b>1</b> of <b>34</b> &middot; <b>408</b> articles
-            </p>
-            <div className="pages">
-              {' '}
-              <span className="arrow" aria-disabled="true" aria-label="Previous page">
-                <svg
-                  viewBox="0 0 24 24"
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M15 6l-6 6 6 6" />
-                </svg>
-              </span>{' '}
-              <a href="#" aria-current="page">
-                1
-              </a>
-              <a href="#">2</a>
-              <a href="#">3</a>
-              <span>&hellip;</span>
-              <a href="#">34</a>{' '}
-              <a className="arrow" href="#" aria-label="Next page">
-                <svg
-                  viewBox="0 0 24 24"
-                  width="16"
-                  height="16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M9 6l6 6-6 6" />
-                </svg>
-              </a>{' '}
-            </div>
-          </nav>
-        </section>
-
-        {/* Newsletter */}
-        <section className="newsletter sec">
-          <div className="wrap nl-grid">
-            <div className="rv">
-              <h2 className="h2">Get the change before it reaches your deadline</h2>
-              <p className="lede">
-                Regulatory deadlines rarely arrive with warning. We send a short email when something changes that
-                affects the organizations we work with: a new mandate, a moved deadline, enforcement that has started.
-                No marketing and no filler.
-              </p>
-            </div>
-            <div className="rv">
-              <form className="nl-form" id="nl-form" noValidate>
-                {' '}
-                <label htmlFor="nl-email">Work email</label>{' '}
-                <div className="nl-row">
-                  {' '}
-                  <input id="nl-email" type="email" autoComplete="email" placeholder="you@company.com" required />{' '}
-                  <button className="btn btn-gold" type="submit">
-                    Subscribe
-                  </button>{' '}
-                </div>{' '}
-                <small id="nl-note">Unsubscribe in one click. We never share your address.</small>{' '}
-              </form>
-              <div className="nl-done" id="nl-done" hidden>
-                <i>&#10003;</i>
-                <p>
-                  <b>You are subscribed.</b>We will only write when something changes that you need to act on.
-                </p>
+          )}
+          {noPosts && (
+            <div className="empty" id="no-posts">
+              <p>Our first articles are on the way. Subscribe below and we will tell you when they are published.</p>
+              <div className="actions">
+                <a className="btn" href="#nl-form">
+                  Subscribe for updates
+                </a>
               </div>
             </div>
-          </div>
+          )}
+          {noMatch && (
+            <div className="empty" id="empty">
+              <p id="empty-text">{emptyText}</p>
+              <div className="actions">
+                {' '}
+                <a className="btn" href="/blog">
+                  Browse the latest
+                </a>{' '}
+                <button className="btn btn-ghost" type="button" id="focus-search">
+                  Search articles
+                </button>{' '}
+              </div>
+            </div>
+          )}
+          {!noPosts && (
+            <Pager
+              page={page}
+              totalPages={totalPages}
+              totalDocs={totalDocs}
+              params={{ category: category || undefined, tag: tag || undefined, q: q.trim() || undefined }}
+            />
+          )}
         </section>
 
-        {/* Closing CTA */}
-        <section className="closing sec">
-          <div className="wrap closing-stack rv">
-            <h2 className="h2">Reading about it is not the same as being ready for it</h2>
-            <p className="lede">
-              If something here applies to your business and you are not sure where you stand, we will tell you. Book a
-              30-minute compliance readiness review and we will map your current position against what the rules now
-              require.
-            </p>
-            <div className="closing-actions">
-              {' '}
-              <a className="btn" href="/contact#message">
-                Request a Demo{' '}
-                <svg
-                  viewBox="0 0 24 24"
-                  width="18"
-                  height="18"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              </a>{' '}
-              <a className="btn btn-ghost" href="#">
-                Explore our products and services
-              </a>{' '}
-            </div>
-          </div>
-        </section>
+        <Newsletter />
+        <ClosingCta />
       </main>
       <Runtime />
     </>

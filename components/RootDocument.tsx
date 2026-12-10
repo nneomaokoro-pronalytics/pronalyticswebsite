@@ -1,20 +1,20 @@
 import type { Metadata, Viewport } from 'next'
 // globals.css is imported by each page after its own styles (see app/*/page.tsx).
 
-export const metadata: Metadata = {
+export const rootMetadata: Metadata = {
   metadataBase: new URL('https://pronalytics.ng'),
   title: 'Pronalytics',
   openGraph: { siteName: 'Pronalytics', type: 'website' },
   icons: { icon: '/assets/pronalytics-mark.svg' },
 }
 
-export const viewport: Viewport = {
+export const rootViewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootDocument({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <head>

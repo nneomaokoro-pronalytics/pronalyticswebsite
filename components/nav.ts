@@ -130,5 +130,7 @@ export function pageKey(path: string) {
     .replace(/\/$/, '')
     .replace(/\.html$/, '')
   const all = NAV.flatMap((g) => g.items)
-  return all.find((i) => i.href === '/' + slug)?.key ?? slug
+  // A page under a nav entry (an article under /blog) marks that entry.
+  const section = slug.split('/')[0]
+  return (all.find((i) => i.href === '/' + slug) ?? all.find((i) => i.href === '/' + section))?.key ?? slug
 }

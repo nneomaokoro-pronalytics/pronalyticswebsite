@@ -1,0 +1,16 @@
+.git
+.github
+.next
+node_modules
+media
+.env
+.env.*
+!.env.example
+.superpowers
+.claude
+docs
+tests
+*.tsbuildinfo
+Dockerfile
+.dockerignore
+.DS_Store
