@@ -89,10 +89,10 @@ describe('resolveArticle: the article page draft gate', () => {
     expect(getUser).not.toHaveBeenCalled()
   })
 
-  test("a writer on another writer's post: only the published version", async () => {
+  test("a writer on another writer's post: only the published version, not marked as a preview", async () => {
     await seed()
     const { opts } = as(other)
-    expect(await resolveArticle('live', opts)).toMatchObject({ post: { title: 'Live' }, preview: true })
+    expect(await resolveArticle('live', opts)).toMatchObject({ post: { title: 'Live' }, preview: false })
     expect(await resolveArticle('unpublished', opts)).toEqual({ post: null, preview: true })
   })
 
@@ -108,6 +108,21 @@ describe('resolveArticle: the article page draft gate', () => {
     const { opts } = as(editor)
     expect(await resolveArticle('live', opts)).toMatchObject({ post: { title: 'Live, edited' }, preview: true })
     expect(await resolveArticle('unpublished', opts)).toMatchObject({ post: { title: 'Unpublished' }, preview: true })
+  })
+
+  test('a live post with no pending edit is not marked as a preview', async () => {
+    await seed()
+    // The editor publishes the writer's pending edit: what is live is then the newest version.
+    const { docs } = await payload.find({ collection: 'posts', where: { slug: { equals: 'live' } }, depth: 0 })
+    await payload.update({
+      collection: 'posts',
+      id: docs[0].id,
+      user: editor,
+      overrideAccess: true,
+      data: { _status: 'published' },
+    })
+    const { opts } = as(editor)
+    expect(await resolveArticle('live', opts)).toMatchObject({ post: { title: 'Live, edited' }, preview: false })
   })
 })
 

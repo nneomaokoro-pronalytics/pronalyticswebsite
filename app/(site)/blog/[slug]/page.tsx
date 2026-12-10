@@ -128,7 +128,12 @@ export default async function ArticlePage({ params }: { params: Params }) {
               {category && (
                 <>
                   <span aria-hidden="true">&rsaquo;</span>
-                  <a href={`/blog?category=${encodeURIComponent(category.slug)}`}>{category.name}</a>
+                  {/* In a preview the category may have nothing published yet, and its blog filter would 404. */}
+                  {preview ? (
+                    <span>{category.name}</span>
+                  ) : (
+                    <a href={`/blog?category=${encodeURIComponent(category.slug)}`}>{category.name}</a>
+                  )}
                 </>
               )}
             </nav>
