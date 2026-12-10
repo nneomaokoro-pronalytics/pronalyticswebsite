@@ -128,6 +128,8 @@ export const Posts: CollectionConfig = {
       // Read-only in the form: ReviewActions changes it. The hook enforces the writer's allowed moves on the server.
       admin: { position: 'sidebar', readOnly: true },
       hooks: { beforeChange: [reviewStatusTransition] },
+      // A duplicate starts as a fresh draft, whatever state the original was in.
+      disableDuplicate: true,
     },
     {
       name: 'reviewActions',
@@ -144,6 +146,7 @@ export const Posts: CollectionConfig = {
         condition: (data) => Boolean(data?.reviewNotes) || data?.reviewStatus === 'changes_requested',
       },
       access: { read: ownerOrEditor, create: editorsOnly, update: editorsOnly },
+      disableDuplicate: true,
     },
     {
       ...slugField('title'),
@@ -153,6 +156,8 @@ export const Posts: CollectionConfig = {
           'Used in the URL. Generated from the title when left empty. Changing it on a live post keeps a redirect.',
       },
       hooks: { beforeValidate: [uniquePostSlug] },
+      // Not copied: uniquePostSlug gives the duplicate a free slug from its title (`-2`, `-3`), as for a new post.
+      disableDuplicate: true,
     },
     {
       name: 'previousSlugs',
@@ -161,6 +166,7 @@ export const Posts: CollectionConfig = {
       index: true,
       admin: { hidden: true },
       access: { create: serverOnly, update: serverOnly },
+      disableDuplicate: true,
     },
     {
       name: 'excerpt',
@@ -212,6 +218,7 @@ export const Posts: CollectionConfig = {
       defaultValue: false,
       admin: { position: 'sidebar', description: 'The newest featured post leads the blog page.' },
       access: { create: editorsOnly, update: editorsOnly },
+      disableDuplicate: true,
     },
     {
       name: 'publishedAt',
@@ -219,6 +226,8 @@ export const Posts: CollectionConfig = {
       index: true,
       admin: { position: 'sidebar', date: { pickerAppearance: 'dayAndTime' }, description: 'Set on first publish.' },
       access: { create: editorsOnly, update: editorsOnly },
+      // Not copied, so a duplicate is stamped when it is first published rather than dated like the original.
+      disableDuplicate: true,
     },
     {
       name: 'readingTime',

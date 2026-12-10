@@ -201,3 +201,44 @@ describe('authors', () => {
     expect(edited.updatedBy).toBe(editor.id)
   })
 })
+
+describe('duplicating a post', () => {
+  const duplicate = (post: Post) =>
+    payload.duplicate({ collection: 'posts', id: post.id, overrideAccess: false, user: editor, draft: true })
+
+  test('a copy of a published, featured post is a fresh draft: no date, not featured, a free slug', async () => {
+    const post = await create({ title: 'NRS deadlines', featured: true })
+    const live = await update(post, { _status: 'published' })
+    expect(live.publishedAt).toBeTruthy()
+
+    const copy = await duplicate(post)
+    expect(copy.id).not.toBe(post.id)
+    expect(copy.slug).toBe('nrs-deadlines-2')
+    expect(copy.publishedAt ?? null).toBeNull()
+    expect(copy.featured).toBe(false)
+    expect(copy._status).toBe('draft')
+    expect(copy.reviewStatus).toBe('draft')
+    expect(copy.previousSlugs ?? []).toEqual([])
+
+    // Published later, the copy is dated then, not on the original's date.
+    await new Promise((r) => setTimeout(r, 20))
+    const copyLive = await update(copy, { _status: 'published' })
+    expect(copyLive.publishedAt).toBeTruthy()
+    expect(new Date(copyLive.publishedAt!).getTime()).toBeGreaterThan(new Date(live.publishedAt!).getTime())
+  })
+
+  test('the same post can be duplicated again: each copy gets the next free slug', async () => {
+    const post = await create({ title: 'NRS deadlines' })
+    expect((await duplicate(post)).slug).toBe('nrs-deadlines-2')
+    expect((await duplicate(post)).slug).toBe('nrs-deadlines-3')
+  })
+
+  test('a copy of a post with a renamed slug does not inherit the old slugs', async () => {
+    const post = await create({ title: 'NRS deadlines', slug: 'a' })
+    await update(post, { _status: 'published' })
+    await update(post, { slug: 'b' })
+    const copy = await duplicate(post)
+    expect(copy.slug).toBe('nrs-deadlines')
+    expect(copy.previousSlugs ?? []).toEqual([])
+  })
+})

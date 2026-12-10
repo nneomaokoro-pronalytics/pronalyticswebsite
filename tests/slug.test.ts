@@ -12,6 +12,15 @@ describe('slugify', () => {
   test('keeps existing hyphens', () => {
     expect(slugify('E-Invoicing')).toBe('e-invoicing')
   })
+  test('drops accents and tone marks from letters instead of cutting the letter out', () => {
+    expect(slugify("Côte d'Ivoire e-invoicing")).toBe('cote-d-ivoire-e-invoicing')
+    expect(slugify('Ọ̀rọ̀ ajé')).toBe('oro-aje')
+    expect(slugify('Ẹ̀kọ́ owó-orí')).toBe('eko-owo-ori')
+    expect(slugify('Straße Æther Øre')).toBe('strasse-aether-ore')
+  })
+  test('text in a non-Latin script gives an empty slug', () => {
+    expect(slugify('ضريبة')).toBe('')
+  })
 })
 
 describe('capSlug', () => {
